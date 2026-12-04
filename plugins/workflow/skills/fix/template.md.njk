@@ -2,8 +2,10 @@
 The flow composes other skills:
 
 ```
-/fix → /work create + add → implement → /commit → /pr
+/fix → /audit issue → /work create + add → implement → /commit → /pr → /review
 ```
+
+The workflow for an issue is then `/fix`, and `/merge` once the user runs it.
 
 Every fix runs in an isolated work environment from `/work`.
 There is no in-place mode: even a one-line edit goes through `/work`.
@@ -102,13 +104,27 @@ and `/work list` for a local env whose branch starts with `${N}-`; the env's id 
 ## 2. Question the issue, then go ahead or ask
 
 Read the body and comments, and question the issue before you plan the fix.
+First have subagents audit it, before your own plan forms:
+
+```
+/audit issue <N> <owner>/<repo> <main checkout>
+```
+
+They read the issue and the code it names against the habit catalogue and the `premises` and `recommendations` rules, and report clear violations: the habit, the sentence or the code that shows it, and what the issue would ask instead.
+Skip the audit only for an issue whose change is fixed by its text and touches no design: a typo, a wording, a one-line bug whose fix the issue names.
+Say that you skip it and why.
+
+Then question it yourself.
 Is the request reasonable?
 Does it propose the right kind of fix, in the right place?
 An issue or a page asking for something does not make it needed: ask who reads it and what they would do without it.
 One issue asked to add a detail to two error messages that already named an id from which the reader finds that detail.
 Another asked a base package for a widget behaviour that a sibling package offers as an option, and that the few callers who want it can compose from parts the base package already exports.
 
-Then act on what you found:
+Then act on what you and the audit found.
+A finding that changes the request is a concern, or a reason to depart, as below; name the finding in the question or in the PR body.
+A finding you disagree with needs no word.
+
 
 - **No concerns, and a plan you are confident in:** go ahead without asking.
 - **A good reason to depart from what the issue proposes:** depart without asking.
@@ -208,15 +224,17 @@ Naming a second PR in a plan is not asking for one: one session opened a PR in a
 From inside the worktree:
 
 - `/commit`: local commits; iterate as needed, they batch until the push.
-- `/pr`: push and open the draft PR.
+- `/pr`: push and open the draft PR, and watch its CI.
   The `Fixes #<N>` trailer is wired from the branch name.
+- `/review <PR>`, once `/pr` returns green: subagents audit the change against the habit catalogue, and the review fixes on the branch what it agrees with, since the PR is your own.
+  What it leaves goes in the PR body with its reason, or to the user as a question.
+  After it pushes, `/pr`'s watch of CI applies again.
 
 Leave the closing link to `/merge`: do not check whether GitHub linked the trailer, and never patch the body when it has not.
 
-`/pr` watches CI.
-When it returns green, report that and stop: this skill ends at a green draft PR.
+Report the reviewed, green PR and stop: this skill ends at a reviewed draft PR, which `/merge` marks ready.
 {% if project.integration_branches %}
-A rewrite's PR does not end at green CI: what follows is in the rewrite's guide, read in step 1.
+A rewrite's PR does not end there: what follows is in the rewrite's guide, read in step 1.
 {% endif %}
 Merging is never one of its steps: it waits for the user to run `/merge`; when they ask in words, tell them to.
 `/merge` lands the PR, cleans up the worktree, updates the main checkout, and closes by asking whether to `/work clean` the env.
@@ -229,7 +247,7 @@ When the user asks to go over the departures that the PR body lists{% if project
 {% block on_the_branch %}
 ## Already on the branch?
 
-If the working directory is already the env's worktree and the PR exists, skip steps 1 to 3 and go straight to implement, `/commit` and `/pr`.
+If the working directory is already the env's worktree and the PR exists, skip steps 1 to 3 and go straight to implement, `/commit`, `/pr` and `/review`.
 The setup is idempotent: re-running it errors cleanly.
 If this session did not create that env, adopting it needs explicit operator approval first, as in step 1.
 {% endblock %}
@@ -243,6 +261,6 @@ Retitle as the work moves:
 
 Stage 1 once the issue is resolved, or `scope?` instead when you have to ask the user something before starting.
 Then 2 `building` while implementing, and 3 `PR open` once `/pr` has run.
-The later stages belong to `/pr` and `/merge`{% if project.integration_branches %}, unless the rewrite's guide says otherwise{% endif %}.
+The later stages belong to `/pr`, `/review` and `/merge`{% if project.integration_branches %}, unless the rewrite's guide says otherwise{% endif %}.
 See `~/.claude/rules/session-titles.md`.
 {% endblock %}

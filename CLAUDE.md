@@ -60,12 +60,12 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   `$HOME` for shell code. Use
   `{{ skill_dir }}` for the skill's own files, `skill_file("rel")` to read
   one, `{{ settings_dir }}` and `read("rel")` for data next to the
-  project's settings, such as review notes on authors. Literal `{{` or
+  project's settings, such as the audit's habits. Literal `{{` or
   `{%` in the text go inside `{% raw %}…{% endraw %}`.
 - **A project's settings** are the nearest `.claude/skill-config` at or
   above the working directory: `project.yml`, overrides in `<skill>.njk`
   (starting with `{% extends "template.md.njk" %}`), and data in
-  `<skill>/`, such as notes on reviewers.
+  `<skill>/`, such as the project's audit habits.
 - **The renderer** (`scripts/render.mjs`, Node and nunjucks) never fails:
   an unknown block or a broken override gives the defaults with a note to
   tell the user, a profile key that is unknown or of the wrong type takes
