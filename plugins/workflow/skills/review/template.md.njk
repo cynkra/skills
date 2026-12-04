@@ -1,6 +1,7 @@
 {% block intro %}
 Once a PR number is in hand, run the review in the order below.
 Do not post anything to GitHub until the user has approved each comment and the final payload.
+Your own PR's body is the exception: it is your text, as `/pr` writes it, and a take-over of your own PR updates it without asking.
 {% endblock %}
 
 {% block the_work_env %}
@@ -26,12 +27,9 @@ Run these in parallel:
 
 If the PR body references issues (`Fixes #X`, `Closes #Y`), fetch each with `gh api repos/{OWNER}/{REPO}/issues/{X} --jq '{title, body, state}'`: the linked issues are usually the authoritative spec for what the PR is supposed to fix.
 
+What needed a second look in earlier PRs lives in the audit catalogue, as habits and their examples, where it holds for every PR whoever wrote it; the review keeps no notes on authors.
 {% if settings_dir %}
-If the project has notes on the PR's author, `{{ settings_dir }}/review/authors/<login>.md`, read them now.
-They list what needed a second look in that author's earlier PRs, and section 4 checks the PR against each point.
-Once the review is done, propose to the user any new point it turned up, with the PR it came from.
-{% else %}
-The project has no `.claude/skill-config` directory, so it keeps no notes on authors.
+If `{{ settings_dir }}/review/authors/` still exists, tell the user that its points belong in the project's additions to the catalogue, as `/audit` describes under "Adding a habit".
 {% endif %}
 
 For non-trivial changes, fetch the **post-change** version of each touched file at the PR head, so that you see the surrounding code (the diff alone often hides interactions):
@@ -42,7 +40,7 @@ gh api "repos/{OWNER}/{REPO}/contents/{path}?ref={head_ref}" --jq '.content' | b
 
 Read enough surrounding lines to understand the change in context, not just the hunk.
 
-Decide the mode and the register of the review by **whose repo it is**.
+Decide the mode and the register of the review by **whose PR and whose repo it is**: compare the PR's author with `gh api user --jq .login`.
 For an R package, the maintainer (`cre`) in DESCRIPTION says it; otherwise the repo's owner and the user's permission on it (`gh repo view --json owner,viewerPermission`).
 {% endblock %}
 
@@ -55,9 +53,11 @@ A review ends one of two ways:
 - **Take-over**: fix on the PR's own branch whatever has a clear fix, and tell the author on the PR what changed and why, as section 8 describes.
   Calls you can't make go to the user, and what the user can't decide goes to the author as an open question.
 
-As soon as section 1 has made the state of the PR clear, ask the user which mode to take, with your recommendation, and before checking anything out, since the two modes check out differently.
+**Your own PR is always a take-over**, one whose author is the account you review with: do not ask.
+There is no author to comment to, so what the take-over leaves goes in the PR body with its reason, or to the user as a question.
+
+For someone else's PR, as soon as section 1 has made the state of the PR clear, ask the user which mode to take, with your recommendation, and before checking anything out, since the two modes check out differently.
 On the user's own repos the answer is usually a take-over; on someone else's repo it is a review.
-The notes on an author can say otherwise for their PRs.
 A take-over pushes to the PR's branch, so that branch has to live in the repo itself, not in a fork.
 
 A PR that changes what users see is shown to the user with this question, as section 3's UI bullet describes, since neither the mode nor any call on the UI can be weighed from a description.
@@ -80,6 +80,7 @@ gh api "repos/{OWNER}/{REPO}/tarball/$SHA" | tar -xz -C "$SCRATCH/pr{N}" --strip
 ```
 
 A take-over commits to the PR's branch instead, so it checks that branch out into a worktree of the env.
+If the session already has the branch in a worktree, as `/fix` leaves it, work there and skip the checkout below.
 `/work add` always creates a branch, so let it create one under the PR branch's name, reset that to the PR head, and track the remote branch, which is what lets `/work clean` see unpushed commits:
 
 ```
@@ -118,14 +119,30 @@ In an env the session already had open, the env's dependencies belong to that en
 Do not install anything into it for the review, and do not run the tests there if it holds a build from the env's worktrees or lacks a package they need; tell the user instead, who can let that task finish first.
 (In an R task library, `find library -mindepth 1 -maxdepth 1 ! -type l` lists such builds.)
 
-Skip the checkout for doc-only PRs, single-line fixes with obvious correctness, and PRs whose CI already covers everything you'd run locally.
+Skip the run for doc-only PRs, single-line fixes with obvious correctness, and PRs whose CI already covers everything you'd run locally.
+The audit in section 4 still needs the head on disk whenever the PR changes code.
 {% endblock %}
 
 {% block substantive_review %}
 ## 4. Form a substantive review
 
 You're looking for real issues, not style nits.
-Focus areas:
+
+**First, the audit.** Have subagents read the change against the habit catalogue, with fresh context and without a stake in the PR:
+
+```sh
+gh pr diff {N} --repo {OWNER}/{REPO} > "$SCRATCH/pr{N}.diff"
+```
+
+```
+/audit change $SCRATCH/pr{N}.diff <the head: $SCRATCH/pr{N} or the worktree> {OWNER}/{REPO}
+```
+
+Each finding comes back with its habit, its file and lines, its evidence and its replacement.
+Weigh each one: a finding you agree with is a finding of the review, and one you leave needs a reason, given with the findings.
+A PR that changes no code, only docs, prose or metadata, skips the audit.
+
+**Then what the catalogue does not hold.** Read the diff yourself for these:
 
 - **Asymmetries and edge cases**: does the code handle the inverse direction of what it does in one direction (lock → unlock as well as unlock → lock)?
 - **Untested code paths**: what flows does the diff enable that no test covers?
@@ -134,7 +151,6 @@ Focus areas:
 - **Out-of-scope adjacencies**: code not changed in the diff that is now inconsistent with the changes.
   Note these, but don't anchor them inline: they belong in the summary body.
 - **Test quality**: do the new tests actually exercise the failure mode the PR claims to fix? Are assertions direct or indirect?
-- **The author's notes**: if section 1 found notes on the author, go through each of their points.
 
 Style nits and naming preferences are fine to include but should not be the bulk of the review.
 
@@ -152,7 +168,8 @@ Ask for the change to be dropped in a review, and drop it in a take-over.
 When the base already carries a dev version, ask the user which version to set, after checking which packages require it: one PR went to the next minor rather than the next patch because a dependent package required the dev version and its maintainer kept that floor.
 A repo someone else maintains keeps its own versioning.
 
-In a take-over, present the findings sorted into the fixes you would make and the calls you need from the user, and start fixing once the user has confirmed the split.
+In a take-over of someone else's PR, present the findings sorted into the fixes you would make and the calls you need from the user, and start fixing once the user has confirmed the split.
+In a take-over of your own, fix what you agree with right away, and bring the user only the calls.
 
 Before calling code dead, in a finding or in a fix, find everything that still uses it and compare with and without it.
 In one PR an event no longer did what its comment said, but other widgets still relied on it.
@@ -233,10 +250,16 @@ Choosing a take-over is the user's go-ahead to commit and push to the PR's branc
 - **Bring every call you can't make to the user.** Whatever you can't resolve, or aren't sure how best to resolve, goes to the user with the options as you see them.
   Implement what the user decides.
   What the user can't decide becomes an open question for the author.
+
+For someone else's PR:
+
 - **Ask the author.** Post the open questions as one comment on the PR once they are settled, so that the author can weigh in while the fixes go in.
 - **Tell the author what changed.** Once the fixes are pushed, post a comment saying what changed and why, so that the author can follow the branch without reading every commit.
 
 Post both with `gh pr comment {N} --body-file <file>`, the file in the scratch directory, and only after the user has approved the draft, shown rendered as for a review.
+
+For your own PR, post no comment.
+A finding you leave, and the reason, goes in the PR body, among its departures if it departs from the issue, as `/pr` describes; one you cannot weigh goes to the user as a question.
 {% endblock %}
 
 {% block clean_up %}

@@ -4,7 +4,7 @@ Claude Code plugins for working on code with an agent: a git and GitHub workflow
 
 | Plugin | Skills |
 |---|---|
-| `workflow` | `commit`, `pr`, `merge`, `fix`, `review`, `report`; `audit`, which audits a repo for habits that assistants bring to code; `writing`, which checks prose against habits that make it hard to read |
+| `workflow` | `commit`, `pr`, `merge`, `fix`, `review`, `report`; `audit`, which audits a repo, an issue or a PR's change for habits that assistants bring to code; `writing`, which checks prose against habits that make it hard to read |
 | `r-pkg` | `work`, a task env for one or more R packages with a library of its own; `check`, an R package's tests, formatter, linter and spell check; `release`, a release to CRAN |
 
 ## Install
@@ -49,7 +49,7 @@ Lint needs no install first: the `.lintr.R` loads the worktree itself.
 {% endblock %}
 ```
 
-Data that a skill reads beyond that sits in `.claude/skill-config/<skill>/`: notes on reviewers for `/review`, and a project's own habits and examples for `/audit`.
+Data that a skill reads beyond that sits in `.claude/skill-config/<skill>/`: a project's own habits and examples for `/audit`, which `/review` and `/fix` audit against too.
 Without settings, each skill uses defaults that detect what they can from the repo.
 
 ## Rules
