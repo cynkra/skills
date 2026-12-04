@@ -1,0 +1,82 @@
+---
+paths:
+  - "**/*.R"
+  - "**/*.Rd"
+  - "**/NAMESPACE"
+  - "**/DESCRIPTION"
+---
+
+# Rd files are generated: never hand-edit them
+
+`man/*.Rd` and `NAMESPACE` are build artifacts.
+The source of truth is the roxygen block above each function in `R/`.
+Editing an `.Rd` file or `NAMESPACE` by hand causes drift.
+The next `roxygenise()` silently reverts the edit, and until then the docs do not match what roxygen would produce.
+Hand edits also get details wrong that roxygen gets right: `@param` order, `\code{}` against `\verb{}`, `\link` targets and usage wrapping.
+
+To change documentation, edit the roxygen comment in `R/`, then **regenerate** and commit the result.
+
+## Regenerate with the *pinned* roxygen version
+
+Generate with the version that `DESCRIPTION` pins, not with whatever version the library happens to hold.
+Since roxygen2 8, the pin is `Config/roxygen2/version`.
+Before that, it was `RoxygenNote`.
+A `/work` task library symlinks roxygen2 from the global library, which is usually **newer** than the pin.
+Running that version bumps the pin and reformats *every* `.Rd` file, which is massive drift.
+Install the pinned version into the task library first, as a PPM binary through pak:
+
+```r
+options(repos = c(PPM = "https://packagemanager.posit.co/cran/__linux__/noble/latest"))
+pak::pkg_install("roxygen2@<version>", lib = "<task>/library", dependencies = FALSE)
+```
+
+PPM serves an archived release, such as 8.0.0, as source only, and pak then stops.
+A source build needs the `LinkingTo` package cpp11, which pak leaves out of the plan.
+With `dependencies = FALSE`, setting `PKG_INCLUDE_LINKINGTO` does not put it back.
+Install the CRAN archive tarball instead, from the task's `scratch/`.
+The build takes cpp11 from the global library.
+The install replaces the task library's symlink, not the global copy:
+
+```sh
+curl -sSfLO https://cran.r-project.org/src/contrib/Archive/roxygen2/roxygen2_<version>.tar.gz
+R CMD INSTALL --library=<task>/library roxygen2_<version>.tar.gz
+```
+
+**A `.9000` pin means a development build, not a CRAN version.**
+Some packages track roxygen2's development version and pin a version such as `8.1.0.9000`.
+No CRAN mirror has that version, so `roxygen2@8.1.0.9000` cannot resolve.
+Install from GitHub instead:
+
+```r
+pak::pkg_install("r-lib/roxygen2", lib = "<task>/library", dependencies = FALSE)
+```
+
+That install tracks `main`, so it can move *past* the pin and bump it anyway.
+Check the diff of the generated `DESCRIPTION`.
+If the version moved, do one of these:
+
+- Pin the exact commit with `r-lib/roxygen2@<sha>`.
+- Leave the pin at its value and raise the bump as a change of its own.
+
+Do not smuggle a roxygen upgrade into a feature PR.
+
+Then, from the task root, run roxygen.
+The task root's `.Rprofile` points `.libPaths()` at the task library.
+
+```r
+roxygen2::roxygenise("worktrees/<pkg>")
+```
+
+## Commit only what your change touched
+
+`roxygenise()` rewrites the whole `man/` tree.
+Stage the `.Rd` files for the topics whose roxygen you edited.
+If it also rewrites *unrelated* files, that is existing drift from an older roxygen.
+Revert those files (`git checkout -- man/<other>.Rd`) and raise the drift separately.
+Do not smuggle unrelated doc churn into a feature PR.
+
+Verify before you commit:
+
+- The pin in `DESCRIPTION` is unchanged.
+- `NAMESPACE` differs only if you changed `@export` tags.
+- `tools::checkRd()` passes on the files you kept.

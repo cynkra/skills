@@ -1,0 +1,31 @@
+{
+  "description": "The R rules (rules/, path-scoped) load the first time a tool touches a matching file, and again after /clear and compaction; hand edits of files roxygen generates are refused.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 1 2>/dev/null; true", "timeout": 15 },
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 2 2>/dev/null; true", "timeout": 15 },
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 3 2>/dev/null; true", "timeout": 15 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/rd-guard.py\" 2>/dev/null; true", "timeout": 10 }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "clear|compact",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules-reset 2>/dev/null; true", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

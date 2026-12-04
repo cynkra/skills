@@ -1,0 +1,89 @@
+{% block intro %}
+**This skill commits only. It does not push, open a PR or watch CI.**
+Pushing burns CI minutes; `/pr` pushes once the change has converged.
+{% endblock %}
+
+{% block pre_flight %}
+## Pre-flight
+
+1. **On the default branch** (`main`, or what `git symbolic-ref refs/remotes/origin/HEAD` names):
+   stop and tell the user to start with `/fix <issue>`, which sets up an isolated branch via `/work`.
+   Branches are created only by those entry-point skills.
+2. **No changes:** if `git status --porcelain` is empty, say there is nothing to commit.
+{% endblock %}
+
+{% block checks %}
+## Checks
+
+Run the checks below before committing, and stop on a failure: surface it to the user and do not commit through it.
+{% if project.language == "r" %}
+For a change to an R package in a `/work` task env, run the `check` skill (r-pkg plugin) on that package.
+{% else %}
+Look for the repo's own gate (a `Makefile` target, a pre-commit config, a formatter or linter config) and run it when it is cheap; with none, commit.
+{% endif %}
+Never add a linter or formatter config as a side effect of an unrelated change.
+{% endblock %}
+
+{% block reuse %}
+## Reuse before adding
+
+Review the diff for **newly added** functions, helpers and files, and ask of each: is it genuinely new functionality, or does something here already do it, or almost?
+
+- Grep for the verbs already used in that area (setters, `validate_*`, `apply_*`, …).
+- A function that mirrors an existing one (`combine_update_links` next to `combine_update_blocks`) is the sign: route through the shared code, or extract one helper that both call, even when that takes a small tweak such as a new argument.
+- Reuse honestly: match the existing path's edge cases, and never reuse by bending a field or flag that means something else.
+
+A symbol that survives this is new; keep it.
+{% endblock %}
+
+{% block changelog %}
+## Changelog
+
+If the repo keeps a curated changelog (`NEWS.md`, `CHANGELOG.md`), an entry is only for what a user must know: a breaking change, a notable feature or behaviour change, a serious fix to a released version.
+A reworded message, a docs or comment edit, an internal refactor or a test does not get one; drop such an entry from the diff before committing.
+When in doubt, leave it out.
+{% endblock %}
+
+{% block write %}
+## Write the commit
+
+1. Read `git status` and `git diff` (staged and unstaged) for the whole change.
+2. Draft the message.
+   - Subject: imperative mood, under 70 characters, no trailing period.
+{% if project.commit.subject == "conventional" %}
+{% set scopes = project.commit.scopes %}
+     `<type>(<scope>): <subject>`{% if scopes | length %}, and the scope is always required{% endif %}.
+     - `<type>`, lowercase: `feat`, `fix`, `docs`, `ci`, `build`, `refactor`, `test`, `chore`.
+{% if scopes | length %}
+     - `<scope>`: exactly one of these; never invent one, use `{{ (scopes | last).name }}` when none fits:
+{% for s in scopes %}
+       `{{ s.name }}` ({{ s.covers }}){{ "," if not loop.last else "." }}
+{% endfor %}
+{% endif %}
+     `/pr` uses the same format; a single-commit PR takes the commit subject as its title.
+{% else %}
+     Plain prose, without a `type(scope):` prefix, saying briefly what changed and why.
+{% endif %}
+   - Body, optional: one or two sentences on the *why*. None for a trivial change.
+3. Stage **files by name**, never `git add -A` or `git add .`.
+   Leave out anything that looks like a secret (`.env`, credentials, keys).
+   A file that `.gitignore` covers on purpose takes a deliberate `git add -f`, which you mention.
+4. Commit with a heredoc, so that newlines survive:
+
+   ```sh
+   git commit -m "$(cat <<'EOF'
+   <subject>
+
+   <optional body>
+   EOF
+   )"
+   ```
+{% endblock %}
+
+{% block stop_here %}
+## Stop here
+
+Do not push, open a PR or watch CI.
+Several commits in one conversation are normal, and all land locally; the next `/pr` pushes them.
+Even on a branch with an open PR, hold the push until the iteration has converged: a push mid-iteration cancels the running CI and starts one for no new signal.
+{% endblock %}

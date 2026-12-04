@@ -1,0 +1,310 @@
+#!/usr/bin/env node
+// Renders a skill from its template and the project's overrides, for the
+// skill's shell injection: `render.mjs <skill-dir>` prints the skill's text.
+//
+// The template is <skill-dir>/template.md.njk (Nunjucks, Jinja's syntax),
+// whose named blocks are the skill's extension points. The project's
+// settings directory is the nearest .claude/skill-config at or above the
+// working directory. A project overrides blocks in <skill>.njk there, which
+// starts with {% extends "template.md.njk" %}; {{ super() }} keeps a block's
+// default and adds to it.
+//
+// Claude Code does not substitute variables in injected output, so the
+// templates get them from here:
+//   skill_dir      the skill's directory (in place of ${CLAUDE_SKILL_DIR})
+//   settings_dir   the project's settings directory, or "" if none
+//   read(rel)      a file in the settings directory, or "" if missing
+//   skill_file(rel) a file in the skill's directory, or "" if missing
+//   plugin_root    the plugin's directory, for its scripts
+//   project        the project profile: .claude/skill-config/project.yml,
+//                  checked against ../profile.schema.yml, defaults filled in
+// and one filter: home, which turns a leading ~ into $HOME for shell code.
+//
+// `render.mjs --rules <n>` renders the plugin's rules instead, for its
+// SessionStart hook: every rules/*.md.njk except those the profile turns
+// off (project.rules.off), packed into parts that stay under the hook's cap
+// of 10,000 characters, and prints part n as the hook's JSON. Part 0 prints
+// a summary of the parts, for tools/check-templates.mjs.
+//
+// A rule whose frontmatter has `paths:` (globs, as in .claude/rules) is
+// path-scoped instead: the SessionStart parts leave it out, and
+// `render.mjs --path-rules <n>`, run by a PostToolUse hook with the hook's
+// JSON on stdin, injects it the first time a tool touches a matching file in
+// the session (part n of the matching rules; a marker per rule and session
+// keeps it to once). `render.mjs --path-rules-reset`, run by a SessionStart
+// hook after /clear and compaction, clears the session's markers, so that a
+// rule the summary dropped comes back.
+//
+// With --project, each of these modes takes the project's own rules instead
+// of the plugin's: rules/ in the project's settings directory, as *.md
+// (verbatim) or *.md.njk (rendered with the profile). Claude Code reads a
+// project's .claude/rules only where a session starts, so rules kept there
+// are lost to a session started in a repo below the project; the settings
+// directory is found from any directory below it.
+//
+// It never exits with an error, since a failing injection aborts the whole
+// skill: on any problem it prints the defaults, with a note that says why.
+//
+// The canonical copy is plugins/workflow/scripts/render.mjs; every other
+// plugin carries an identical copy (tools/sync-renderer.sh).
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+// Claude Code hands over a skill's injected output in full only up to about
+// 30 KB; above that, the model gets a file path and a preview of about 32
+// lines. A rendered skill above this limit therefore errors loudly: it is
+// written to a file, and its first lines say so and where to read it.
+const LIMIT = 25 * 1024;
+
+const pluginRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const mode = process.argv[2];
+const rulesPart = ["--rules", "--path-rules", "--path-rules-reset"].includes(mode) ? Number(process.argv[3] || 1) : null;
+const projectRules = rulesPart !== null && process.argv.includes("--project");
+const skillDir = rulesPart === null ? fs.realpathSync(process.argv[2] || ".") : path.join(pluginRoot, "rules");
+const skill = rulesPart === null ? path.basename(skillDir) : "rules";
+const templatePath = path.join(skillDir, "template.md.njk");
+
+function findSettingsDir() {
+  let dir = process.cwd();
+  for (;;) {
+    const d = path.join(dir, ".claude", "skill-config");
+    if (fs.existsSync(d) && fs.statSync(d).isDirectory()) return d;
+    const up = path.dirname(dir);
+    if (up === dir) return "";
+    dir = up;
+  }
+}
+
+const settingsDir = findSettingsDir();
+const override = rulesPart === null && settingsDir && fs.existsSync(path.join(settingsDir, `${skill}.njk`))
+  ? path.join(settingsDir, `${skill}.njk`) : null;
+
+// The project profile. Problems (an unknown key, a wrong type, YAML that
+// does not parse) do not stop rendering: the key takes its default, and the
+// skill starts with a note naming each problem.
+const profileProblems = [];
+function loadYaml(yaml, file) {
+  try { return yaml.parse(fs.readFileSync(file, "utf8")); }
+  catch (e) { if (e.code !== "ENOENT") profileProblems.push(`${path.basename(file)} does not parse: ${e.message.split("\n")[0]}`); return null; }
+}
+function typeOk(spec, v) {
+  switch (typeof spec === "string" ? spec : spec.type) {
+    case "string": case "path": return typeof v === "string";
+    case "bool": return typeof v === "boolean";
+    case "enum": return spec.values.includes(v);
+    case "list": return Array.isArray(v);
+    case "map": return v !== null && typeof v === "object" && !Array.isArray(v);
+    default: return true;
+  }
+}
+function fill(spec, v, where) {
+  if (typeof spec === "string") spec = { type: spec };
+  if (v === undefined || v === null) {
+    if (spec.type === "map" && spec.keys && spec.default === undefined) return fill(spec, {}, where);
+    return spec.default === undefined ? null : spec.default;
+  }
+  if (!typeOk(spec, v)) {
+    profileProblems.push(`${where} should be ${spec.type === "enum" ? "one of " + spec.values.join(", ") : spec.type}; its default is used`);
+    return spec.default === undefined ? null : spec.default;
+  }
+  if (spec.type === "map" && spec.keys) {
+    const out = {};
+    for (const k of Object.keys(v)) if (!(k in spec.keys)) profileProblems.push(`${where}.${k} is not a key of the profile`);
+    for (const [k, ks] of Object.entries(spec.keys)) out[k] = fill(ks, v[k], `${where}.${k}`);
+    return out;
+  }
+  if (spec.type === "list" && spec.items) return v.map((x, i) => fill(spec.items, x, `${where}[${i}]`));
+  return v;
+}
+async function loadProfile() {
+  let yaml;
+  try { yaml = (await import("yaml")).default; } catch { profileProblems.push("the yaml package is not installed, so the profile is not read"); return {}; }
+  const schema = loadYaml(yaml, path.join(pluginRoot, "profile.schema.yml"));
+  if (!schema) { profileProblems.push("the plugin's profile.schema.yml is missing or broken, so the profile is not read"); return {}; }
+  const values = settingsDir ? loadYaml(yaml, path.join(settingsDir, "project.yml")) || {} : {};
+  return fill({ type: "map", keys: schema }, values, "project");
+}
+
+const readIn = (base) => (rel) => {
+  if (!base) return "";
+  try { return fs.readFileSync(path.join(base, rel), "utf8"); } catch { return ""; }
+};
+const context = {
+  skill_dir: skillDir,
+  settings_dir: settingsDir,
+  read: readIn(settingsDir),
+  skill_file: readIn(skillDir),
+  plugin_root: pluginRoot,
+};
+
+const blocks = (text) => new Set([...text.matchAll(/\{%-?\s*block\s+(\w+)/g)].map((m) => m[1]));
+
+function raw(note) {
+  // Last resort: the template as it stands, its tags visible.
+  let text = "";
+  try { text = fs.readFileSync(templatePath, "utf8"); } catch { text = "(the skill's template is missing)"; }
+  return `> ${note}\n\n${text}`;
+}
+
+async function main() {
+  let nunjucks;
+  try {
+    nunjucks = (await import("nunjucks")).default;
+  } catch {
+    return raw("The renderer's dependency (nunjucks) is not installed; this is the template unrendered. Treat each {% block %} as its default text.");
+  }
+  context.project = await loadProfile();
+  const env = (dirs) => new nunjucks.Environment(new nunjucks.FileSystemLoader(dirs), {
+    autoescape: false, throwOnUndefined: false, trimBlocks: true, lstripBlocks: true,
+  }).addFilter("home", (s) => String(s ?? "").replace(/^~(?=\/|$)/, "$HOME"));
+  const renderDefaults = () => env([skillDir]).render("template.md.njk", context);
+  const where = settingsDir ? `settings in ${settingsDir}` : "no .claude/skill-config";
+
+  if (!override) {
+    try { return `(rendered with the defaults: ${where}, no ${skill}.njk)\n\n${renderDefaults()}`; }
+    catch (e) { return raw(`The template failed to render (${e.message}).`); }
+  }
+
+  const unknown = [...blocks(fs.readFileSync(override, "utf8"))].filter((b) => !blocks(fs.readFileSync(templatePath, "utf8")).has(b));
+  try {
+    if (unknown.length) throw new Error(`it overrides block(s) the template does not have: ${unknown.join(", ")}`);
+    const out = env([skillDir, settingsDir]).render(path.basename(override), context);
+    return `(rendered with ${override})\n\n${out}`;
+  } catch (e) {
+    let text;
+    try { text = renderDefaults(); } catch (e2) { return raw(`The template failed to render (${e2.message}).`); }
+    return `> The project's settings, ${override}, were not applied: ${e.message}. Tell the user, and follow the defaults below.\n\n${text}`;
+  }
+}
+
+function noted(text) {
+  if (!profileProblems.length) return text;
+  return `> The project profile, ${settingsDir ? path.join(settingsDir, "project.yml") : "project.yml"}, has problems; tell the user:\n` +
+    profileProblems.map((p) => `> - ${p}`).join("\n") + `\n\n${text}`;
+}
+
+function sized(text) {
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes <= LIMIT) return text;
+  let file = "(could not be written)";
+  try {
+    const dir = path.join(os.tmpdir(), "skill-render");
+    fs.mkdirSync(dir, { recursive: true });
+    file = path.join(dir, `${skill}.md`);
+    fs.writeFileSync(file, text);
+  } catch {}
+  const kb = (bytes / 1024).toFixed(1);
+  return `> **ERROR: the skill "${skill}" rendered to ${kb} KB, above the limit of ${LIMIT / 1024} KB.**\n` +
+    `> Above about 30 KB, Claude Code hands over only the first lines of a skill, so what follows may be cut off.\n` +
+    `> Tell the user this in your reply: the skill or its project's settings need to shrink.\n` +
+    `> Before following the skill, read its full text from ${file}.\n\n${text}`;
+}
+
+// The rules, for the SessionStart hook. Parts stay under PART characters,
+// with room for a profile note, below the hook's cap of 10,000.
+const PART = 9000;
+const pluginName = path.basename(pluginRoot.replace(/\/[0-9a-f]{12}$/, ""));
+// Whose rules this run handles: the plugin's, or with --project the project's.
+const rulesDir = projectRules ? (settingsDir ? path.join(settingsDir, "rules") : "") : skillDir;
+const owner = projectRules ? "The project's" : `The ${pluginName} plugin's`;
+const markerPrefix = projectRules ? "project" : pluginName;
+const globRe = (g) => new RegExp("(^|/)" + g.split(/(\*\*\/|\*\*|\*|\?)/).map((t) =>
+  t === "**/" ? "(?:.*/)?" : t === "**" ? ".*" : t === "*" ? "[^/]*" : t === "?" ? "[^/]" : t.replace(/[.+^${}()|[\]\\]/g, "\\$&")).join("") + "$");
+async function loadRules() {
+  const nunjucks = (await import("nunjucks")).default;
+  const yaml = (await import("yaml")).default;
+  context.project = await loadProfile();
+  if (!rulesDir || !fs.existsSync(rulesDir)) return [];
+  const env = new nunjucks.Environment(new nunjucks.FileSystemLoader([rulesDir]), {
+    autoescape: false, throwOnUndefined: false, trimBlocks: true, lstripBlocks: true,
+  }).addFilter("home", (s) => String(s ?? "").replace(/^~(?=\/|$)/, "$HOME"));
+  const off = new Set(projectRules ? [] : (context.project.rules && context.project.rules.off) || []);
+  // The plugin's rules are templates; the project's may be plain Markdown too.
+  const ext = (f) => f.endsWith(".md.njk") ? ".md.njk" : projectRules && f.endsWith(".md") ? ".md" : null;
+  return fs.readdirSync(rulesDir).filter((f) => !f.startsWith(".") && ext(f)).sort()
+    .map((f) => ({ file: f, name: f.slice(0, -ext(f).length) })).filter((r) => !off.has(r.name)).map(({ file, name }) => {
+      const src = fs.readFileSync(path.join(rulesDir, file), "utf8");
+      const fm = src.match(/^---\n([\s\S]*?)\n---\n/);
+      const paths = fm ? (yaml.parse(fm[1]) || {}).paths || [] : [];
+      const body = fm ? src.slice(fm[0].length) : src;
+      const text = file.endsWith(".njk") ? env.renderString(body, context) : body;
+      return { name, paths, text: `${projectRules ? "Project rule" : "Rule"} \`${name}\`:\n\n${text.trim()}` };
+    });
+}
+function pack(rules, label, after = "") {
+  const parts = [];
+  for (const r of rules) {
+    const last = parts[parts.length - 1];
+    if (last && last.size + r.text.length + 7 <= PART) { last.rules.push(r); last.size += r.text.length + 7; }
+    else parts.push({ rules: [r], size: r.text.length });
+  }
+  return parts.map((p, i) => ({ names: p.rules.map((r) => r.name), rules: p.rules,
+    text: `${label}, part ${i + 1} of ${parts.length}.${after}\n\n` + p.rules.map((r) => r.text).join("\n\n---\n\n") }));
+}
+async function rulesParts() {
+  const rules = await loadRules();
+  return pack(rules.filter((r) => !r.paths.length), `${owner} rules${projectRules ? ` (${rulesDir})` : ""}`, " They hold for the whole session.");
+}
+async function stdinJson() {
+  let s = ""; for await (const c of process.stdin) s += c;
+  try { return JSON.parse(s); } catch { return {}; }
+}
+const markerDir = (session) => path.join(os.tmpdir(), "claude-path-rules", String(session).replace(/[^\w-]/g, ""));
+async function pathRulesPart(n) {
+  const event = await stdinJson();
+  const ti = event.tool_input || {};
+  const file = ti.file_path || ti.notebook_path || "";
+  if (!file || !event.session_id) return null;
+  const rules = (await loadRules()).filter((r) => r.paths.some((g) => globRe(g).test(file)));
+  const part = pack(rules, "x")[n - 1];
+  if (!part) return null;
+  const dir = markerDir(event.session_id);
+  const fresh = part.rules.filter((r) => !fs.existsSync(path.join(dir, `${markerPrefix}-${r.name}`)));
+  if (!fresh.length) return null;
+  fs.mkdirSync(dir, { recursive: true });
+  for (const r of fresh) fs.writeFileSync(path.join(dir, `${markerPrefix}-${r.name}`), "");
+  return `${owner} rules for files like ${path.basename(file)}. They hold for the rest of the session.\n\n` +
+    fresh.map((r) => r.text).join("\n\n---\n\n");
+}
+const hookJson = (text, event = "SessionStart") => JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } });
+
+// Write, then let Node exit by itself: process.exit() right after a write
+// to a pipe cuts the output off (at about 8 KB), since pipe writes are
+// asynchronous.
+const emit = (text) => { process.exitCode = 0; process.stdout.write(text.endsWith("\n") ? text : text + "\n"); };
+if (mode === "--path-rules-reset") {
+  stdinJson().then((event) => {
+    if (!event.session_id) return;
+    const dir = markerDir(event.session_id);
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { return; }
+    for (const f of names) if (f.startsWith(`${markerPrefix}-`)) fs.rmSync(path.join(dir, f), { force: true });
+  }).catch(() => {}).finally(() => { process.exitCode = 0; });
+} else if (mode === "--path-rules") {
+  pathRulesPart(rulesPart).then((text) => { if (text) emit(hookJson(text, "PostToolUse")); else process.exitCode = 0; })
+    .catch(() => { process.exitCode = 0; });
+} else if (rulesPart === null) {
+  main()
+    .then((text) => emit(sized(noted(text))))
+    .catch((e) => emit(raw(`The renderer failed (${e.message}).`)));
+} else {
+  rulesParts().then((parts) => {
+    if (rulesPart === 0) {
+      return loadRules().then((all) => {
+        const scoped = all.filter((r) => r.paths.length);
+        const lines = parts.map((p, i) => `part ${i + 1}: ${p.text.length} chars: ${p.names.join(" ")}`)
+          .concat(pack(scoped, "x").map((p, i) => `path part ${i + 1}: ${p.text.length} chars: ${p.names.join(" ")}`));
+        emit(lines.join("\n") + (profileProblems.length ? "\nprofile problems: " + [...new Set(profileProblems)].join("; ") : ""));
+      });
+    }
+    const p = parts[rulesPart - 1];
+    if (!p) { process.exitCode = 0; return; }
+    emit(hookJson(rulesPart === 1 && !projectRules ? noted(p.text) : p.text));
+  }).catch((e) => {
+    if (rulesPart === 0) { emit(`ERROR: ${e.message}`); return; }
+    if (rulesPart === 1) emit(hookJson(`> ${owner} rules did not render (${e.message}); tell the user.`));
+    else process.exitCode = 0;
+  });
+}

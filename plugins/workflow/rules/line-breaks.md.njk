@@ -1,0 +1,25 @@
+# Line breaks in prose: follow what renders it
+
+Where a line breaks depends on what renders the Markdown.
+
+GitHub turns every line break into a `<br>` in what is posted there: issues, pull requests, discussions, comments, reviews and release notes.
+Prose posted to GitHub therefore keeps each paragraph on one line.
+Nobody reviews it as a diff, so a long line costs nothing.
+
+The renderers of files in a repo join the lines of a paragraph instead.
+GitHub's file view and its wikis do, and so do pandoc, Quarto, R Markdown, pkgdown and roxygen.
+A file is also reviewed as a diff.
+So prose in a file puts each sentence on a line of its own, and may break a long sentence after a clause as well.
+A diff then shows the sentences that changed, rather than whole paragraphs.
+Never break a line inside a link, a code span or a hyphenated word.
+
+- **A line limit still holds.**
+  In R files, lintr stops a line at 80 characters, roxygen and comments included.
+  Each sentence still starts on a line of its own there, and one that runs past the limit breaks after a clause.
+- **Leave the paragraphs you do not change.**
+  Reflowing them fills a diff with lines nobody edited.
+  A whole file or repo moves to this layout in a change of its own, when the user asks for it.
+- **Text that moves from a file onto GitHub goes back onto one line per paragraph.**
+  Examples are a `NEWS.md` section published as release notes, a wiki page's Work list moved into a spec, and a passage of a vignette quoted in an issue.
+  The script `{{ plugin_root }}/scripts/join-lines.py <file>` prints a file with the lines of each paragraph joined.
+- **A draft of a GitHub body is GitHub prose,** even while it sits in a file in scratch.

@@ -1,0 +1,291 @@
+{% block intro %}
+**Run this only when the user asked for this merge**, by invoking `/merge` or by asking in this conversation to merge this PR.
+Never merge, or add a PR to a merge queue, on your own initiative: green CI is not a request, and neither is another skill or a `/work continue` hint naming `/merge` as the next step.
+A request covers the PR it named, not the next one to go green.
+When a PR is ready, say so and stop.
+{% endblock %}
+
+{% block pre_flight %}
+## Pre-flight
+
+Find the PR, its branch, the worktree holding that branch and the repo's main checkout:
+
+```sh
+PR=<the number given>   # with none: PR=$(gh pr view --json number --jq .number)
+REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+DEFAULT=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+BASE=$(gh pr view "$PR" --json baseRefName --jq .baseRefName)
+BRANCH=$(gh pr view "$PR" --json headRefName --jq .headRefName)
+
+PKG_DIR=$(git worktree list --porcelain | sed -n '1s/^worktree //p')   # the main checkout
+WT=$(git worktree list --porcelain | awk -v b="refs/heads/$BRANCH" \
+  '/^worktree /{w=substr($0, 10)} /^branch /{if ($2 == b) print w}')
+case "$WT" in
+  */.tasks/*/worktrees/*) ENV=$(dirname "$(dirname "$WT")"); ID=$(basename "$ENV") ;;   # a /work env
+  *) ENV= ID= ;;
+esac
+```
+
+With no PR number given and no open PR for the current branch, ask the user for the number.
+If you lack merge rights on the repo (`viewerPermission` `READ` or `TRIAGE`), a maintainer lands the PR: say so and stop.
+{% endblock %}
+
+{% block ride_along %}
+## Merge only what the request names
+
+A merge lands every commit between the base and the PR head, not only the PR's own.
+Check that no other open PR rides along, that is, that no other open PR's head is among those commits:
+
+```sh
+HEAD_SHA=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
+git -C "$PKG_DIR" fetch origin
+
+gh pr list --state open --limit 100 --json number,headRefOid \
+  --jq ".[] | select(.number != $PR) | \"\\(.number) \\(.headRefOid)\"" |
+  while read -r n sha; do
+    git -C "$PKG_DIR" merge-base --is-ancestor "$sha" "$HEAD_SHA" 2>/dev/null &&
+      echo "#$n rides along"
+  done
+```
+
+A request to merge one PR does not cover another PR's commits: if the check names any PR, stop and ask.
+Never change a PR's base to make it mergeable.
+If you point a PR built on another PR's branch at the default branch, merging it lands both, which is how one merge request once landed two PRs.
+
+In a native stack, merge the bottom PR on its own and run `gh stack sync` before the next request.
+The stack's merge lands every PR up to the one it is given, so a request naming a higher PR needs the ones below it named too.
+{% endblock %}
+
+{% block read_the_pr %}
+## Read the PR before merging
+
+A request to merge covers the PR as it stands; it does not answer a comment that asks for more.
+Just before merging or enqueueing, read the PR's comments, its reviews and its unresolved review threads:
+
+```sh
+gh api "repos/$REPO/issues/$PR/comments" \
+  --jq '.[] | "\(.created_at) \(.user.login): \(.body)"'
+gh api "repos/$REPO/pulls/$PR/reviews" \
+  --jq '.[] | select(.body != "") | "\(.submitted_at) \(.user.login) \(.state): \(.body)"'
+gh api graphql -F owner="${REPO%/*}" -F repo="${REPO#*/}" -F pr="$PR" -f query='
+  query($owner: String!, $repo: String!, $pr: Int!) {
+    repository(owner: $owner, name: $repo) { pullRequest(number: $pr) {
+      reviewThreads(first: 100) { nodes { isResolved path line
+        comments(first: 1) { nodes { author { login } body } } } } } }
+  }' --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) |
+    "\(.path):\(.line) \(.comments.nodes[0].author.login): \(.comments.nodes[0].body)"'
+```
+
+Stop and tell the user about each comment, review or thread that asks for a change the PR does not make, or asks a question no later comment answers.
+Name what it asks and when it was posted.
+Merge once the user has settled each one: with a push that makes the change, with a reply, or with a word that it can wait.
+A bot's report, such as a coverage summary, does not ask for anything.
+Sessions may post under the user's account, so the author does not tell a session's comment from the user's.
+A PR once merged 38 minutes after a comment asked for a README change that nobody had read, and the change then took a PR of its own.
+{% endblock %}
+
+{% block approve %}
+## Approve a PR someone else opened
+
+A PR opened by someone else gets the user's approval before it merges, so that the record shows a maintainer signed off on another person's work.
+The request to merge covers the approval; do not ask for it separately.
+The user's own PRs skip it: approving one's own PR would mean nothing.
+
+Approve after the branch's last push, just before enqueueing or merging.
+After a push in this run, wait first for the PR to report the pushed commit as its head: for a few seconds GitHub still reports the previous one, and an approval given then lands on that commit, where a repo that dismisses stale reviews can drop it.
+
+```sh
+PUSHED=$(git -C "${WT:-$PKG_DIR}" rev-parse HEAD)
+for _ in $(seq 24); do
+  [ "$(gh pr view "$PR" --json headRefOid --jq .headRefOid)" = "$PUSHED" ] && break
+  sleep 5
+done
+
+ME=$(gh api user --jq .login)
+AUTHOR=$(gh pr view "$PR" --json author --jq .author.login)
+APPROVED=$(gh pr view "$PR" --json reviews \
+  --jq "any(.reviews[]; .author.login == \"$ME\" and .state == \"APPROVED\")")
+if [ "$AUTHOR" != "$ME" ] && [ "$APPROVED" != true ]; then
+  gh pr review "$PR" --approve
+fi
+```
+
+Run it where `gh` acts as the account that will merge.
+The approval also meets a ruleset's required review.
+A push after it, such as a merge of the base after a refused enqueue, can dismiss it, so run the block again before enqueueing again.
+{% endblock %}
+
+{% block merge_path %}
+## 1. Pick the merge path
+
+Detect a merge queue on the PR's base branch:
+
+```sh
+HAS_QUEUE=$(gh api "repos/$REPO/rules/branches/$BASE" \
+  --jq '[.[] | select(.type=="merge_queue")] | length > 0')
+```
+
+- `true`: the queue path, 2a.
+- `false`: the direct path, 2b.
+
+**A PR into a branch with a queue merges only through the queue.**
+Never merge it with `gh pr merge --admin` instead, which lands it without the queue's run on the merged result.
+{% endblock %}
+
+{% block queue_path %}
+## 2a. Queue path
+
+Enqueue, read any refusal, and watch the outcome as [references/queue.md](references/queue.md) describes.
+The watcher is this skill's script, run with the `Monitor` tool (`timeout_ms` up to 3600000, `persistent: true`), with `SINCE` set as the enqueue block there sets it:
+
+```sh
+"{{ skill_dir }}/scripts/watch-queue.sh" "$REPO" "$PR" "$SINCE"
+```
+
+Go on to step 3 only once `gh pr view "$PR" --json state` reads `MERGED`.
+{% endblock %}
+
+{% block direct_path %}
+## 2b. Direct path
+
+Only a PR into a branch without a merge queue takes this path; it is never a way around a queue that refuses a PR.
+
+The PR's checks must be green first.
+If they are pending, wait with `gh pr checks "$PR" --watch --required --fail-fast` via Bash `run_in_background`; if they failed, stop, then diagnose and fix on the branch.
+
+**Never `--admin` past a red required check.** The override exists to bypass review requirements; on a failing check it merges code whose test signal is red.
+A required check that failed on a third-party blip gets re-run (`gh run rerun <id> --failed`) until it is honestly green.
+
+```sh
+gh pr ready "$PR"
+
+if [ "$(gh api "repos/$REPO/pulls/$PR" --jq '.stack != null')" = true ]; then
+  gh stack merge "$PR" --merge --yes
+else
+  gh pr merge "$PR" --merge --admin --delete-branch=false
+fi
+```
+
+- **Merge commit, always:** `--merge`, never `--squash` or `--rebase`; downstream branches rebase cleanly off merge commits.
+- **`--delete-branch=false`:** the local branch goes in step 5, with its worktree.
+- **`--admin`** bypasses branch protection such as `REVIEW_REQUIRED`.
+  The user's request to merge is the grant for it; do not re-ask.
+- **A PR in a native stack** goes through `gh stack merge`, since GitHub refuses `gh pr merge` for it, and a PR can be stacked after `/pr` opened it.
+  Always pass the PR number: without one the command takes the current branch's whole stack, and `--yes` merges all of it.
+  A stack's number comes from the same sequence as issues and PRs, so a bare number cannot hit the wrong one.
+  Branch protection cannot be bypassed for a stack; if the merge is refused for a missing review, stop and tell the user.
+
+Verify with `gh pr view "$PR" --json state,mergedAt`.
+The state must be `MERGED`; if it is still `OPEN`, stop and surface it, without looping.
+{% endblock %}
+
+{% block close_issues %}
+## 3. Close the PR's issues
+
+Check the issues as soon as the merge is confirmed, before any cleanup, so that they are not left open if you stop further down.
+The merge closes an issue only if GitHub linked the PR's `Fixes #<n>` trailer, which it has silently failed to do before, and never on a merge into a branch other than the default.
+
+```sh
+gh pr view "$PR" --json body --jq .body |
+  grep -oiE '\b(close|fix|resolve)[a-z]* #[0-9]+' | grep -oE '[0-9]+' |
+  xargs -I{} gh issue view {} --json number,state --jq '"#\(.number) \(.state)"'
+```
+
+Close any that is still `OPEN` by hand, with `gh issue close <n> --reason completed --comment "Fixed by #$PR."`, and say in the report that you did.
+{% endblock %}
+
+{% block update_checkout %}
+## 4. Update the source checkout
+
+Skip this step for a PR merged into a branch other than the default: the main checkout stays on the default branch, and nothing built from it contains the other branch.
+If the PR's branch is checked out in the main checkout itself (`WT` = `PKG_DIR`) and `git -C "$PKG_DIR" status --porcelain` prints anything, stop and surface it, as step 5 does for a dirty worktree.
+
+```sh
+git -C "$PKG_DIR" fetch origin
+git -C "$PKG_DIR" checkout "$DEFAULT"
+git -C "$PKG_DIR" pull --ff-only
+```
+
+Use `--ff-only`, so that a pull never silently introduces a merge.
+{% if project.install_after_merge == "global" %}
+Once the main checkout holds the merge, install it into the **global** library:
+
+```sh
+R CMD INSTALL --no-multiarch --no-docs "$PKG_DIR"
+```
+
+The install is not optional bookkeeping: a stale global library silently produces wrong answers.
+Every ad-hoc `Rscript`, every `/serve` launch and every session outside a task env resolves against it, and a `/work` task library symlinks its dependencies from it, so leaving it stale poisons task envs too.
+Package metadata, registry contents and exported helpers then read as they were before the merge; this has produced confidently wrong measurements and nearly sent issues to other teams for work they had already merged.
+
+Installing is safe for running apps: a running R session keeps its loaded copy, and only sessions started afterwards get the new code, which on a shared workspace is the point.
+Install for the merged package only: other checkouts may sit on someone else's branch.
+If the install fails, say plainly that the global copy of that package is behind; the merge has landed, so do not retry silently or roll anything back.
+{% else %}
+Nothing is installed or rebuilt from the checkout.
+{% endif %}
+{% endblock %}
+
+{% block remove_worktree %}
+## 5. Remove the worktree
+
+With no worktree holding the branch (`WT` empty), delete the local branch if it exists and go on.
+With the branch checked out in the main checkout itself (`WT` = `PKG_DIR`), there is no worktree to remove: on a dirty tree stop as below; otherwise switch the main checkout to the default branch, unless step 4 already did, and delete the branch with `git -C "$PKG_DIR" branch -D "$BRANCH"`.
+
+```sh
+cd "$PKG_DIR"            # worktree remove refuses to delete the cwd
+git worktree remove "$WT"
+git branch -D "$BRANCH"
+```
+
+- The remote branch is deleted by the repo's policy; local cleanup is ours.
+- If `git worktree remove` reports a dirty tree, stop and surface it: it likely holds a review fix that was never committed.
+  Do not pass `--force`.
+
+**A worktree holding submodules is the one case for `--force`.** Once submodules have been initialised in a worktree (to run tests that need them, say), git refuses to remove it even when it is clean, with `fatal: working trees containing submodules cannot be moved or removed`, and `git submodule deinit --all` does not lift it.
+The documented way past is `--force`, which also deletes ignored files, so show first that nothing can be lost:
+
+```sh
+git -C "$WT" status --porcelain --ignored        # must print nothing
+git -C "$PKG_DIR" merge-base --is-ancestor "$BRANCH" "origin/$BASE" &&
+  git worktree remove --force "$WT"
+```
+{% for f in project.force_remove_worktrees %}
+{% if loop.first %}
+
+Worktrees that hold submodules here:
+{% endif %}
+- {{ f.repo }}: {{ f.why }}.
+{% endfor %}
+{% endblock %}
+
+{% block clean_env %}
+## 6. Ask whether to clean the work env
+
+Only for a worktree in a `/work` env (`ID` set).
+A merge empties the env without removing it: the worktree and branch are gone, but the manifest and task library stay.
+**Close the merge by asking the user whether to run `/work clean` on it, as a question they answer.**
+Printing `/work clean "$ID"` as a suggestion reads as finished, does not ask for a decision, and leaves the env behind.
+
+First check whether the env still holds work in flight, with `ls "$ENV/worktrees"`.
+Each `/merge` removes its own worktree, so one still present belongs to a PR that has not landed; the manifest cannot tell you this, since it still lists the package just merged.
+
+- **Worktrees remain:** keep the env, name the packages still in flight, and do not ask.
+  The `/merge` that lands the last one asks.
+- **None remain:** ask in plain text, as the last line of the report: "Remove the `<ID>` work env with `/work clean`?"
+
+A yes is the authorisation `/work clean` needs, so run `/work clean "$ID"` straight away, without asking again.
+A no ends the task with the env in place: say so, and do not ask a second time.
+
+**The exception is a merge that is one of a `release`'s steps**, the user's `/merge` of a release's prep PR in the session that ran `/release`. That skill cleans its env itself once the release is through, so the question would put to the user a decision the procedure has already made.
+{% endblock %}
+
+{% block session_title %}
+## Session title
+
+    ~/.claude/scripts/session-stage.py "Fix <repo>#<issue>/<pr>: [6/8] merging"
+
+Use `queued` on the queue path, and `ejected` if the queue throws the PR out.
+Then 7 `cleanup` while the worktree comes down, 7 `clean?` while the step 6 question waits on the user, and 8 `done` once step 6 is settled.
+See the `session-titles` rule.
+{% endblock %}

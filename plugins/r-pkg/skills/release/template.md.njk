@@ -1,0 +1,224 @@
+{% block intro %}
+The checklist keeps the phases of `usethis::use_release_issue()` (prepare, submit, wait, follow up), so what you know of the tidyverse flow transfers.
+Prefer it to running `use_release_issue()`, which emits items that do not apply (`revdepcheck::cloud_check()` needs Posit infrastructure, a blog post) and omits every pre-flight gate below.
+
+**A package released another way** (through GitHub only, say) goes to the skill named here; none of the steps below apply to it.
+
+{% block released_elsewhere %}
+Every package here goes to CRAN.
+{% endblock %}
+
+The layout is the `/work` one: main checkouts at `{{ (project.repos.checkout or "~/projects/<repo>") | replace("<repo>", "<pkg>") }}/`, task envs at `{{ project.task_envs }}/<id>/` with the package in `worktrees/<pkg>`, and R run from the task root, as the `check` skill describes.
+{% endblock %}
+
+{% block target %}
+## 0. Resolve the target
+
+Sections 0 to 2 do not change anything; they read the main checkout, brought up to date first.
+Everything that writes runs in a `/work` env from section 3 on, and stays there through submission and tagging.
+
+```sh
+PKG=<pkg>   # from the request above, else: basename "$(git rev-parse --show-toplevel)"
+PKG_DIR="$HOME/projects/$PKG"
+git -C "$PKG_DIR" fetch origin && git -C "$PKG_DIR" checkout main && git -C "$PKG_DIR" pull --ff-only
+REPO=$(git -C "$PKG_DIR" remote get-url origin | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
+Rscript "{{ skill_dir }}/scripts/preflight.R" "$PKG_DIR"
+```
+
+Never hardcode the owner: packages sit in more than one account or organisation, so every `gh` call takes `--repo "$REPO"`, which also lets `gh` pick its account from the owner.
+
+The `status` line of the report sets the bar:
+
+- **on CRAN**: `cran` is what CRAN serves.
+- **archived**: CRAN removed the package, and its return is a new submission. The incoming check reports "New submission" and "Package was archived on CRAN", a person reviews it, and the version has to exceed `archived` or it fails on "Insufficient package version". The `archival` line quotes CRAN's reason, which `cran-comments.md` has to answer.
+- **first release**: section 3 adds items and the bar is higher.
+
+Then read `version` against `last`, the last number CRAN has had:
+
+- **The next patch**, under a `# <pkg> (development version)` NEWS heading, which is where section 6 leaves every package. A patch release ships it as it stands; a minor or major one bumps past it.
+- **A `.9000` number** (`0.1.3.9000`), from the older convention. The release is the bump *off* it: patch gives `0.1.4`, minor `0.2.0`.
+- **A number CRAN already has**, left by a release without a bump afterwards. Nothing ships twice under one number, so even a patch bumps.
+
+Release type follows `usethis:::release_type()`: a non-zero third component is a patch, else a non-zero second a minor, else major.
+Settle the number here, since the tracking issue's title carries it: `NEW_VERSION=<x.y.z>`.
+{% endblock %}
+
+{% block pre_flight_gates %}
+## 1. Pre-flight gates
+
+Each decides whether a release is possible at all; any one stops it before anything is written.
+
+**The maintainer has to be you** (`maintainer` line).
+CRAN mails a confirmation link to that address and nothing is submitted until it is clicked.
+The same address gets the win-builder results (`check_win_*()` reads it from `DESCRIPTION`), every CRAN check result and every rejection, so "do the prep, hand over the submit" has you running checks whose output you never see.
+Note the address as well as the name: one person can maintain different packages under different addresses.
+When the `cre` is someone else, stop and say so; the release is theirs to run.
+{% if "<repo>" in project.repos.checkout %}
+The packages here do not all share a maintainer: read the `cre` for each.
+{% endif %}
+Fixing what the gates surfaced is still worth doing, as ordinary work: land it as a normal PR and tell the maintainer the package is ready.
+
+**Every hard dependency has to be on CRAN, at the version asked for** (`deps` and `remotes` lines).
+CRAN builds against CRAN, so a package in `Depends`, `Imports` or `LinkingTo` that CRAN lacks, or holds only below the floor you ask for, makes the release impossible.
+A `Remotes:` field is the tell, and a dependency that CRAN archives takes its dependents down with it.
+The fix is upstream, getting that package onto CRAN first, not a workaround here.
+Once it is there, section 3 drops the `Remotes:` entry and raises the floor to that release in the same edit.
+
+**The package has to be released by hand** (`news` line).
+A `NEWS.md` that opens on fledge's marker (`<!-- NEWS.md is maintained by https://fledge.cynkra.com, ... -->`) belongs to a package whose versions and NEWS fledge generates; the bumps and the NEWS audit here would fight it, so stop.
+{% endblock %}
+
+{% block tracking_issue %}
+## 2. Open the tracking issue
+
+A CRAN round trip runs days, past any watcher and usually past the session, and a watcher that dies with its session leaves the outcome unknown.
+So the **issue is the state**: open it before any of the work.
+
+```sh
+gh issue list --repo "$REPO" --state all --search "Release $PKG in:title" --json number,title,state
+```
+
+A second issue for the same release splits its state in two, so pick up an existing one instead (below).
+Otherwise take the body from [references/checklist.md](references/checklist.md), keeping the conditional items whose condition holds.
+Compose it as the `report` skill composes an issue: one line per paragraph, and every paragraph and checklist item opening on a capitalised word; audit the body with `python3 {{ plugin_root }}/scripts/case-audit.py /dev/stdin`.
+There is no env to hold a draft yet, since its name comes from the issue number, so pipe the body.
+Title it `Release <pkg> <version>`, never a bare version number, which forces lower case.
+
+```sh
+printf '%s\n' "$BODY" | gh issue create --repo "$REPO" --title "Release $PKG $NEW_VERSION" --body-file -
+```
+
+Tick items as they land (`gh issue edit`) rather than tracking them in conversation; what is not ticked is what a later session picks up.
+
+**Picking a release back up.** Every handle derives from the issue:
+
+```sh
+N=<tracking issue number>; ID="${N}-release"
+WT="$HOME/projects/.tasks/$ID/worktrees/$PKG"
+PR=$(gh pr view "$ID" --repo "$REPO" --json number --jq .number)
+NEW_VERSION=$(gh issue view "$N" --repo "$REPO" --json title --jq .title | sed 's/.* //')
+```
+
+The env belongs to the earlier session, so adopting it needs the user's explicit yes, naming it; do not touch anything in it until then.
+Then `/work continue "$ID"` reports its git state.
+{% endblock %}
+
+{% block ticking %}
+## Ticking, and when to ask
+
+**Tick only what you can show**: you ran it and can point at the output. Three kinds leave the box to the user:
+
+- A verdict that arrives somewhere you cannot read: win-builder results, the CRAN confirmation link and the acceptance notice go to the maintainer. Report that the upload went out, then wait to be told what came back.
+- A sign-off on the maintainer's own writing: NEWS polish, `Title:` and `Description:`. Propose the edit and leave the box.
+- A decision rather than a run: whether a note is acceptable, whether to hold for a downstream fix, whether to release at all.
+
+**A checkpoint holds the box, not the work.** Compact the NEWS, show the diff, commit it, open and label the PR, then say plainly that the sign-off is outstanding. Stopping the flow to collect an answer you could have surfaced alongside finished work costs a round trip for nothing.
+
+**Everything before the merge and the upload is reversible**, on a branch nothing depends on, in a PR meant to be read before it lands. Exactly two steps leave that safety, `/merge` and the section 4 upload, and both carry their own gate.
+
+**Do not re-confirm a step this skill specifies.** Opening the PR, pushing, labelling and running checks are section 3's own instructions, so `/release` authorises them. If a request is ambiguous, take this skill's reading for the current phase: "tag the release branch" during prep means the `release` label, since the `v<version>` tag does not exist until section 6.
+
+**Never count an unticked box as done.** Every summary names what is outstanding and who it waits on, a person or a machine.
+{% endblock %}
+
+{% block prepare %}
+## 3. Prepare
+
+Prep is ordinary work: `/work` env, `/commit`, `/pr`. Read [references/prepare.md](references/prepare.md) before the first edit; it holds the order and the commands.
+In outline:
+
+1. Pull `main` again, then create the env keyed to the issue, `<n>-release`, with `/work create` and `/work add`.
+2. Set the version and the NEWS heading first, on the clean branch.
+3. Make `DESCRIPTION` CRAN-clean: drop `Remotes:`, raise floors.
+4. Add the build ignores a worktree needs (`.git`, `CRAN-SUBMISSION`).
+5. Audit and compact the unreleased NEWS section: [references/news.md](references/news.md).
+6. Update `cran-comments.md` and run the checks: [references/checks.md](references/checks.md).
+7. Check reverse dependencies against what CRAN ships: [references/revdeps.md](references/revdeps.md).
+8. `/commit`, `/pr`, label the PR `release`, and once CI is green, one win-builder upload.
+
+**Until CRAN accepts, stop when CI goes green: the merge waits for CRAN.**
+`/commit` and `/pr` are yours to run; `/merge` is not. Report the green checks, say the PR is ready, and stop.
+Nothing but CRAN's acceptance makes the merge possible, not green CI and not a go-ahead, and acceptance only makes it possible: the merge still waits for the user to ask for that PR.
+So never ask whether to merge: before acceptance the answer is no, and after it section 6 hands the merge to the user.
+Merging early is wrong, not just premature: the branch is what section 4 submits from, and a merge before CRAN answers forfeits the resubmission path that keeps a round trip to one PR.
+
+### Release checks in CI
+
+The checks of items 6 and 7 as far as the project's CI runs them: the release gate, extended platforms and reverse dependencies.
+
+{% block release_ci %}
+The project names no such CI: [references/checks.md](references/checks.md) and [references/revdeps.md](references/revdeps.md) say how to tell whether a workflow runs them and what to run otherwise.
+{% endblock %}
+
+### Traps of the build environment
+
+The general ones are in [references/prepare.md](references/prepare.md); this workspace's own:
+
+- roxygen: packages pin different roxygen2 versions (`Config/roxygen2/version:` or `RoxygenNote:`), and a task library symlinks the global one through. Install the pin into the task library as the `roxygen-rd` rule describes.
+- A CI job that runs `r-lib/actions/setup-r` runs with `NOT_CRAN=true`.
+- A pre-push gate in `AGENTS.md` applies to the prep commits; `/commit` enforces its lint and test items.
+{% block build_traps %}
+{% endblock %}
+{% endblock %}
+
+{% block submit %}
+## 4. Submit
+
+Only when the user says to submit. Read [references/submit.md](references/submit.md) first; in short:
+
+- Submit from the work env, on the release branch, from a committed and pushed tree. The prep PR stays open through the whole round trip.
+- Call the upload directly, never `devtools::submit_cran()`, whose prompts abort or silently decline under `Rscript`.
+- Write `CRAN-SUBMISSION` yourself (`flag_release()` does nothing in a worktree), and record its SHA in the issue at once.
+- Mark the prep PR ready. Do not `/work clean` before section 6 has tagged.
+
+The confirmation email goes to the maintainer; an unconfirmed submission is not a submission.
+{% endblock %}
+
+{% block wait_for_cran %}
+## 5. Wait for CRAN
+
+Automated results usually arrive within hours; a human review takes days, and a first release or an archived package's return gets one.
+There is nothing to poll: no watcher, no `/loop`. The issue holds the state and CRAN mails the maintainer.
+
+**On rejection**, fix, bump the patch, add a `## Resubmission` section to `cran-comments.md` and resubmit, all on the still-open branch: [references/submit.md](references/submit.md#resubmitting).
+If a result is a false positive, a revdep failure unrelated to the change say, reply to the CRAN mail with a short explanation rather than papering over it.
+{% endblock %}
+
+{% block after_acceptance %}
+## 6. After acceptance
+
+The user reports the acceptance, or says the package is out and asks you to check; then confirm CRAN serves `$NEW_VERSION`.
+Read [references/accepted.md](references/accepted.md) and run its fixed sequence, with `SCRIPTS={{ plugin_root }}/scripts`:
+
+1. Tag and release with `usethis::use_github_release()` from the work env, **before** merging, while `CRAN-SUBMISSION` is still there.
+2. Verify the tag and release; join the release body's lines.
+3. Commit the next patch under a `(development version)` heading to the prep PR, and push.
+4. Report the tag and the bump's green CI, then wait for the user to run `/merge`.
+5. `/work clean` the env once the merge has landed, without asking.
+6. A few days later, the CRAN landing page: flavours and "Additional issues".
+
+Acceptance and `/release` authorise all of it except the merge, which waits for the user's request as every merge does.
+The only other stops are the ones a step makes on its own: a red check, a conflict, a worktree holding unpushed work.
+{% if project.pins == "need_reason" %}
+
+A development pin that gate 2 had you drop stays dropped under the `upstream-pins` rule; restoring one is a PR of its own that names the reason.
+{% endif %}
+{% endblock %}
+
+{% block out_of_scope %}
+## What this skill does not do
+
+- **No blog post, no social posts.** Upstream's checklist carries them for the tidyverse.
+- **No `--admin` merge past red checks**, as in `/merge`. A release is the worst moment to bypass one.
+- **No releasing a package you do not maintain.** Gate 1 is not advisory, and not only about the submit step.
+{% endblock %}
+
+{% block session_title %}
+## Session title
+
+If `~/.claude/scripts/session-stage.py` exists, keep the session titled by stage:
+
+    ~/.claude/scripts/session-stage.py "Release <pkg> <version>: [1/5] checks running"
+
+Then `CRAN wait` after submitting, and `CRAN reply` when CRAN responds; the last marks the conversation as needing the user.
+{% endblock %}

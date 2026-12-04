@@ -1,0 +1,153 @@
+{% block intro %}
+Use this for a focused write-up aimed at someone else's repo or another team: an upstream bug, a cross-repo finding, a regression report.
+To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/pr`.
+{% endblock %}
+
+{% block flow %}
+## Flow
+
+1. **Investigate before writing.** Find the root cause in primary sources, not from memory.
+   Read the code you are about to describe.
+   Collect the exact symptom (error text, trace), the source location, and every fact you can point to.
+2. **Decide whether there is an issue to write at all**, by the gate below.
+   Most of the work is here.
+3. **Check for duplicates and prior decisions: the first of two passes.** Search the target repo for an existing report, and search for the root cause, not only the symptom you saw.
+   If the idea was raised and declined before, find it and acknowledge it rather than re-litigating it.
+   This pass scopes the work; step 6 decides whether you post.
+4. **Draft to a file in the work env's scratch directory**, `{{ project.task_envs }}/<id>/scratch/<slug>.md`, not `/tmp`.
+   It sits outside every repo, so no `git status` is touched, the user can open the draft in their editor while you iterate, and `/work clean <id>` removes it with everything else the session made.
+   Use the env the session has open, even when the report is unrelated to its task; a session with no env open creates one first (`/work create <slug>`).
+   Posting with `--body-file` avoids shell-escaping Markdown.
+5. **Check the title and body with the `writing` skill** (`/writing check` on the draft file), if it is installed, and apply its rewrites.
+   Then **review before posting, gated on who owns the target repo.**
+   - **A repo someone else maintains:** show the title and body inline, iterate, and post only on the user's explicit go-ahead; a report to another team is outward-facing and hard to take back.
+     Show the body rendered, as it will read on GitHub, set off by horizontal rules and never inside a fenced code block, and link the draft file with a `file://` URI as the `chat-output` rule describes.
+     Do not serve the draft over a web server.
+   - **One of the user's own repos:** an instruction to file, open or post the issue is the go-ahead; draft it and post, with no separate confirmation round.
+     The user's own repos are those owned by the `gh` account (`gh api user --jq .login`).
+{% if project.repos.own | length %}
+     The {% for o in project.repos.own %}`{{ o }}`{{ " and " if loop.revindex == 2 else (", " if not loop.last) }}{% endfor %} repos count as the user's own too: an instruction to file an issue there is the go-ahead.
+{% endif %}
+{% for c in project.repos.read_only %}
+     `{{ c.upstream }}`, cloned here to read, is someone else's, and its drafts wait for the user's review.
+{% endfor %}
+   - An instruction to only draft stays draft-only either way.
+6. **Re-run the duplicate search in the minutes before you post**, as the `issue-duplicates` rule describes: a keyword search and a recency listing, reading the titles yourself.
+
+   ```sh
+   gh search issues --repo <owner>/<repo> "<keywords>" --json number,title,url
+   gh issue list --repo <owner>/<repo> --state all --limit 15 --json number,title,createdAt,author
+   ```
+
+   The better the report, the longer the gap since step 3, and the likelier someone filed it meanwhile.
+7. **Post:** `gh issue create --repo <owner/repo> --title "…" --body-file <file>`, with the labels and links below, then report the URL.
+   If the issue builds on another, as one that adopts what another issue asks for, add `--blocked-by <issue URL>`, so that GitHub shows it waiting.
+{% if project.integration_branches %}
+   An issue of a rewrite carries the rewrite's label, named after its integration branch.
+   `/fix` reads that label to pick the branch it builds the issue on, and an issue without it gets built on the default branch, as eight issues filed from one rewrite's PR would have been.
+   So if the issue concerns the code or the work of a rewrite, as when the issue or PR you came from carries the label, add `--label <label>`, after checking that the repo's other issues of that rewrite carry it too.
+   In a repo without the integration branch, label only the items of the rewrite's work list; its other issues stay on the default branch, unlabelled.
+{% else %}
+   The issue carries no labels by default.
+{% endif %}
+
+**If you filed a duplicate anyway:** the later issue is the duplicate, whichever is more thorough.
+Close yours, never theirs, and say plainly that you failed to re-check.
+Read their report properly, move only what is genuinely additive onto their thread, and fix any downstream link that now points at the dead one.
+{% endblock %}
+
+{% block whether_to_file %}
+## Is there an issue to write at all?
+
+**Name the change that would prevent it. If you cannot name one, there is no issue to write.**
+That is the whole gate, and it is concrete: a file, a flag, a line of config, a code path.
+"Someone should look at this" is not a change.
+
+**File it where the fix would land.** An issue belongs in the repo that owns the lever.
+Filing on our package something only a dependency or a GitHub action can fix puts a ticket in front of a maintainer who cannot act on it, and it sits there until someone re-derives that.
+If the lever is upstream, the issue goes upstream or nowhere: being unwilling to file upstream is a reason not to file at all, not a reason to file downstream.
+
+**When nothing on our side can prevent it, the bar is much higher: default to not filing.** A third-party outage, a network blip, someone else's key server, a runner fault: re-run, say plainly what it was and why nothing here would have prevented it, and move on.
+An issue with no owner and no work attached is clutter, not a record.
+
+**Recurrence is not the gate.** Everything might recur, so by "it could happen again" you would file everything.
+A second occurrence of something with no lever on our side is still nothing to do, and it is no reason to reopen an issue closed as not planned.
+Add the sighting to the closed thread if it is genuinely new evidence, and leave it closed.
+
+**Check whether it is already being fixed.** Search for the underlying cause before writing about the symptom.
+A symptom report filed while the real fix is open or in flight is a duplicate under a different title, and it splits the discussion.
+
+**Read your own notes first.** A prior session's recorded verdict on this exact failure is evidence; do not re-propose a direction it ruled out from source.
+{% endblock %}
+
+{% block how_to_write_it %}
+## How to write it
+
+**Lead with substance.** Open on the finding.
+Cut greetings, gratitude and throat-clearing ("thanks for maintaining…", "we rely on this across many repos…"): you are addressing a peer, not asking a favour.
+
+**Reason from primary evidence:** source, a trace, a SHA-pinned permalink, a measured number.
+Do not narrate how little data you have or pad with uncertainty caveats: show the one concrete observation, or drop the evidence story and reason from the source.
+
+**Never claim a rate you did not measure.** Strike "always", "usually", "often", "rare", "intermittently", "self-resolves" unless you counted.
+"The source does X" beats "this happens a lot"; one occurrence is not "always".
+
+**Be concise and settled.** A finding, its cause from the source, and one narrowly scoped suggestion.
+No option menus, no list of open questions, no catalogue of everything you considered.
+Decide the direction; if it is genuinely the reader's call, ask the user before drafting, not on the page.
+
+**Verify every claim before posting on someone else's repo.** A suggested fix that was only reasoned about is a claim like any other.
+Build the package from the pinned SHA, apply the proposed patch, run the reproducer, and report the before/after you observed, in the exact spelling the issue will carry.
+If something cannot be verified, say so in the issue rather than letting it read as tested.
+Verify against a copy you own (a task library, a temporary library), never by changing a shared or global install, and check afterwards that the global copy is untouched.
+
+**Cautious, not deferential.** Float a suggestion as a question or an offer ("Would X be worth considering?"), acknowledge prior art, and offer to do the work (a PR) rather than demand it, without grovelling and without overselling.
+
+**Scope the fix to the root cause.** Propose the smallest change that addresses the actual problem (retry the one flaky call with a small bounded backoff), not a redesign.
+
+**Mind what goes public.** Before linking or quoting a repo from a public tracker, check its visibility, as the `public-text` rule describes.
+{% endblock %}
+
+{% block prose_mechanics %}
+## Prose mechanics
+
+The `github-prose` rule covers sentence and title openings; in short, and in addition:
+
+- One line per paragraph; never hard-wrap.
+  GitHub reflows prose, so injected newlines render broken, in the rendered view and in quoted replies.
+  Only structure (lists, tables, code) wraps by structure.
+- Never begin a sentence or a title with a word that forces lower case, such as an identifier, or with inline code at all.
+  Recast so that a capitalized word leads ("The version is resolved in `foo()` …").
+- Titles: no `[bracketed]` tag up front; put the component mid-title ("No retry resolving the R version in `setup-r`").
+- Backtick inline code everywhere it appears, in the body and the title (`pin_write()`, not pin_write()).
+- Do not backslash-escape Markdown; write the body to a file and post with `--body-file`.
+- For an image, produce the file locally and ask the user to upload it.
+  Do not host it on an orphan branch and embed a `raw.githubusercontent.com` URL: the embed dies with the branch.
+- Cite permalinks pinned to a commit SHA, not a moving branch.
+  Check that `#123` cross-references resolve in the target repo before relying on them.
+{% endblock %}
+
+{% block before_posting %}
+## Before posting
+
+- The case audit that the `github-prose` rule names ran clean on the draft: no title, sentence or list item opens on inline code or a lowercase identifier, and the title has no leading `[`.
+- No greeting and no gratitude filler.
+- No unmeasured frequency word survives a final read.
+- Every factual claim traces to something linked or quoted.
+- One scoped suggestion, offered rather than demanded.
+- You can name the concrete change that would prevent it, and it lands in the repo you are filing against.
+- If nothing on our side could prevent it, you have a reason to file anyway beyond "it might recur".
+- The duplicate search was re-run just now, including the recency listing.
+- The body is in a file, the repo is right, and you know which account it will post under.
+- The issue carries the labels step 7 names, and `--blocked-by` names each issue it builds on.
+- For someone else's repo, the user has seen this exact draft and said go; for the user's own repos, an instruction to file it is enough.
+{% endblock %}
+
+{% block session_title %}
+## Session title
+
+    ~/.claude/scripts/session-stage.py "Report <repo>: investigating"
+
+Then `draft ready` once the body is written, which marks the conversation as needing the user's review before anything is filed.
+See the `session-titles` rule.
+{% endblock %}

@@ -1,0 +1,24 @@
+{
+  "name": "nbenn-skills",
+  "owner": {
+    "name": "Nicolas Bennett"
+  },
+  "metadata": {
+    "description": "Claude Code skills for git and GitHub work, R packages, and habits that agents bring to code and prose",
+    "pluginRoot": "./plugins"
+  },
+  "plugins": [
+    {
+      "name": "workflow",
+      "source": "./plugins/workflow",
+      "description": "Generic git/GitHub workflow and writing: commit, pr, merge, fix, review, report, audit, writing",
+      "license": "MIT"
+    },
+    {
+      "name": "r-pkg",
+      "source": "./plugins/r-pkg",
+      "description": "R package work: CRAN release, roxygen and R style",
+      "license": "MIT"
+    }
+  ]
+}

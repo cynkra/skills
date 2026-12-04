@@ -1,0 +1,90 @@
+The mechanics of watching CI — which command blocks, the `headSha` gate,
+`exit code 144`, what to do with a failed or flaky check — live in the
+`/pr` and `/merge` skills, which are loaded exactly when you are doing
+that. What stays here is the part that fires when no skill is loaded: a
+watcher that died between sessions.
+
+# A stopped watcher means the outcome is unknown, not unchanged
+
+An orphaned watcher does **not** die silently: the harness delivers a
+`<task-notification>` carrying `status: stopped` and "No completion
+record was found for this background shell command from the previous
+session". That notice is not a status update about the task. It says the
+thing the task was watching is now *unobserved*, and since silence and
+"still running" are indistinguishable, it leaves you with less
+information than before rather than the same amount. Reading it as "no
+news" is exactly how a promise to report an outcome dies.
+
+Treat it as a trigger. Before anything else in that turn:
+
+1. **Re-read the outcome from its source of truth** — the API, not the
+   dead task's output file. The harness suggests that file, but a poll
+   loop's output holds nothing beyond its last no-op iteration. Reach
+   for `gh pr view <n> --json state,mergedAt`, `gh pr checks <n>`, or
+   `gh run view <id> --json jobs` instead.
+2. **Arm a fresh watcher, unless that read handed you a terminal
+   verdict — and arm it before you speak.** Otherwise the wait is
+   unobserved from here on and fails silently a second time. Re-arm
+   ahead of the report rather than after it: a report turns into a
+   conversation, and if you queue a re-arm behind one, you forget it
+   once the next question comes.
+3. **Then report, resolved or not.** The watcher's death does not
+   discharge the promise — someone is still waiting for the verdict you
+   offered.
+
+**The notice is a backstop, not the trigger.** It reaches you only when a
+session next wakes, which can be long after the thing it was watching
+resolved — a merge-queue PR sat merged and unreported for 28 minutes
+that way, because the monitor died mid-wait and nothing ran until the
+user typed. So while a wait is outstanding, re-read the state at the
+*start of every turn* instead of waiting to be told the watcher died.
+One re-read is one API call, and it makes the watcher an optimisation on
+top of a check you are doing anyway rather than the only thing standing
+between you and a silent failure.
+
+**A watcher's liveness is unobservable, so never promise that one will
+report.** "The monitor is armed and will fire on merge or ejection" is a
+claim you cannot check, and it has been made here about a monitor that
+was already dead — the merge then went unreported for 28 minutes. What
+you may say is what you just re-read, and that you armed a watcher in
+this turn.
+
+**So you arm a watcher whenever you do not hold a verdict — never only
+because "the harness told me the old one died."** That notice arrives late, or never.
+So any turn in which you speak while a wait is outstanding, without a
+terminal verdict in hand, ends with a fresh watcher armed. That includes
+the turn where the re-read itself fails: an API error is not a verdict,
+and neither is a state that is still in progress.
+
+Arming afresh does not breach "one wait, one watcher" below, because the
+watcher it replaces is one you cannot confirm is alive — that rule bars
+piling pollers *beside* a working watcher, not replacing an
+unverifiable one. To keep it exactly one, `TaskStop` the previous task
+id first; on an already-dead watcher that is a harmless no-op, and it
+buys away the ambiguity for one call.
+
+This fires on `stopped` and on `failed`, and deliberately over-triggers:
+re-reading an already-green PR costs one API call, while missing an
+ejected merge costs the merge. A "Continue from where you left off"
+riding along with such a notification is the same trigger, never a
+licence to answer "no response requested".
+
+# One wait, one watcher — extra pollers are what blind you
+
+The blocking call emits exactly one notification, and that is the point
+of it. Supplementing an armed watcher with `sleep N; gh run view`
+background commands produces a stream of `completed` notifications that
+all say nothing, and thirty of those in a row is how the one saying
+`stopped` gets skimmed. This has shipped: an armed `gh pr checks
+--watch` was doing its job correctly while ~25 redundant pollers ran
+beside it, and the merge-queue monitor's death notice arrived as the
+41st task event and was waved through.
+
+So: one wait, one watcher. If a blocking watcher is armed, that is the
+whole mechanism — do not add polls to "check on it". To see interim
+state, read it once, deliberately, and say what you learned; never
+schedule a recurring read.
+
+Note too that `sleep` is not a reliable way to pass wall time in this
+sandbox — a `sleep 900` can elapse a second or two of real time — so a
+poll loop here is not merely noisy, it does not even wait.

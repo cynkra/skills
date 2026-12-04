@@ -1,0 +1,16 @@
+# Filing an issue: re-check for duplicates immediately before posting
+
+Search the target tracker again in the minutes before `gh issue create`, not once at the start of the investigation. A search that is hours old is the same as no search, and the gap is exactly when someone else files.
+
+Thorough verification *guarantees* a long gap, so the better the report, the likelier the collision. Treat a multi-hour investigation as a near-certainty that the tracker moved. Run both:
+
+```sh
+gh search issues --repo <owner>/<repo> "<keywords>" --json number,title,url
+gh issue list --repo <owner>/<repo> --state all --limit 15 --json number,title,createdAt,author
+```
+
+Keyword search on GitHub is weak and will miss a live issue that describes the same bug in other words, so the recency listing is the half that catches a fresh collision — read the titles rather than trusting an empty search result. Check as well whether a colleague has a downstream issue open on the same finding, since anything sourced from a shared team issue may be escalated upstream by whoever else is reading it.
+
+**If you filed a duplicate anyway:** the later issue is the duplicate, whichever one is more thorough. Close yours, never theirs, and say plainly that you failed to re-check. Read their report properly before assuming yours supersedes it, then move only what is genuinely additive onto their thread and repoint any downstream link that now points at the dead one.
+
+This applies on every route — through a skill, or a bare `gh issue create`. The `/report` skill carries the same check as step 6 with the surrounding filing discipline; this rule is what covers the case when no skill is in play.

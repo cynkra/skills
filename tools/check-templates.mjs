@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+// Renders every templated skill (plugins/*/skills/*/template.md.njk) with the
+// defaults and with each project's settings, and fails on what would go wrong
+// in a session: an override that is not applied, an unknown block, a leftover
+// template tag, a rendered skill above the size limit, a renderer that does
+// not run. It renders each plugin's rules (plugins/*/rules/) the same way, as
+// its hooks do (SessionStart for the rules without paths, PostToolUse for
+// those with paths, on a file each glob matches), and each project's own
+// rules (rules/ in its settings) as the workflow plugin's hooks do with
+// --project, and fails on a part at or
+// above the hook's cap, more parts than hooks.json has entries, a leftover
+// tag or a profile problem.
+//   node tools/check-templates.mjs [<skill-config dir>...]
+// e.g. node tools/check-templates.mjs ~/src/*/.claude/skill-config
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const settings = process.argv.slice(2).map((d) => path.resolve(d));
+const skills = fs.readdirSync(path.join(root, "plugins")).flatMap((p) => {
+  const sk = path.join(root, "plugins", p, "skills");
+  return fs.existsSync(sk) ? fs.readdirSync(sk).map((s) => path.join(sk, s)) : [];
+}).filter((d) => fs.existsSync(path.join(d, "template.md.njk")));
+
+const rulePlugins = fs.readdirSync(path.join(root, "plugins")).filter((p) => fs.existsSync(path.join(root, "plugins", p, "rules")));
+
+let failed = 0;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "check-templates-"));
+for (const dir of [null, ...settings]) {
+  const cwd = path.join(tmp, dir ? dir.split(path.sep).filter((c) => !["", "skill-config", ".claude", "claude", "files"].includes(c)).pop() : "defaults");
+  fs.mkdirSync(path.join(cwd, ".claude"), { recursive: true });
+  if (dir && !fs.existsSync(path.join(cwd, ".claude", "skill-config"))) fs.symlinkSync(dir, path.join(cwd, ".claude", "skill-config"));
+  for (const sk of skills) {
+    const name = path.basename(sk);
+    const script = path.join(sk, "..", "..", "scripts", "render-skill.sh");
+    let out;
+    try { out = execFileSync(script, [sk], { cwd, encoding: "utf8" }); }
+    catch (e) { out = `RENDER FAILED: ${e.message}`; }
+    const problems = [];
+    if (/RENDER FAILED|could not run|unrendered|renderer failed|template failed/.test(out)) problems.push("renderer did not run");
+    if (/were not applied/.test(out)) problems.push(out.split("\n")[0].slice(0, 200));
+    if (/^> \*\*ERROR/m.test(out)) problems.push("above the size limit");
+    const profileNote = out.match(/^> The project profile, .*has problems.*\n((?:> - .*\n)+)/);
+    if (profileNote) problems.push("profile: " + profileNote[1].replace(/^> - /gm, "").trim().split("\n").join("; "));
+    if (/\{%|%\}|\{\{|\}\}/.test(out.split("\n").slice(1).join("\n"))) problems.push("leftover template tags");
+    const hasOverride = dir && fs.existsSync(path.join(dir, `${name}.njk`));
+    if (hasOverride && !out.replace(/^> The project profile[\s\S]*?\n\n/, "").startsWith("(rendered with ")) problems.push("override exists but was not used");
+    const kb = (Buffer.byteLength(out) / 1024).toFixed(1);
+    const label = `${path.basename(cwd)}/${name}`.padEnd(28);
+    console.log(`${problems.length ? "FAIL" : "ok  "} ${label} ${kb.padStart(5)} KB${hasOverride ? "  (override)" : ""}${problems.length ? "  " + problems.join("; ") : ""}`);
+    if (problems.length) failed++;
+  }
+  // Each plugin's rules, and the project's (rules/ in its settings), which
+  // the workflow plugin loads with --project.
+  const sources = rulePlugins.map((plugin) => ({ plugin, flags: [], rulesDir: path.join(root, "plugins", plugin, "rules"), name: plugin }))
+    .concat(dir && fs.existsSync(path.join(dir, "rules")) ? [{ plugin: "workflow", flags: ["--project"], rulesDir: path.join(dir, "rules"), name: "project" }] : []);
+  for (const { plugin, flags, rulesDir, name } of sources) {
+    const project = flags.length > 0;
+    const render = path.join(root, "plugins", plugin, "scripts", "render.mjs");
+    const run = (n) => { try { return execFileSync("node", [render, "--rules", String(n), ...flags], { cwd, encoding: "utf8" }); } catch (e) { return `ERROR: ${e.message}`; } };
+    const summary = run(0);
+    const problems = [];
+    if (/ERROR/.test(summary)) problems.push(summary.trim().slice(0, 200));
+    if (/profile problems/.test(summary)) problems.push(summary.split("\n").pop());
+    const parts = summary.split("\n").filter((l) => /^part \d+:/.test(l));
+    const pathParts = summary.split("\n").filter((l) => /^path part \d+:/.test(l));
+    const hooks = JSON.parse(fs.readFileSync(path.join(root, "plugins", plugin, "hooks", "hooks.json"), "utf8")).hooks;
+    const commands = (events) => events.flatMap((e) => (hooks[e] || []).flatMap((m) => m.hooks)).map((h) => h.command)
+      .filter((c) => /--project\b/.test(c) === project);
+    const missing = (n, events, flag) => Array.from({ length: n }, (_, i) => i + 1)
+      .filter((i) => !commands(events).some((c) => new RegExp(`${flag} ${i}\\b`).test(c)));
+    const noPart = missing(parts.length, ["SessionStart"], "--rules");
+    const noPathPart = missing(pathParts.length, ["PostToolUse"], "--path-rules");
+    if (noPart.length) problems.push(`no SessionStart entry for part ${noPart.join(", ")}`);
+    if (noPathPart.length) problems.push(`no PostToolUse entry for path part ${noPathPart.join(", ")}`);
+    if (pathParts.length && !commands(["SessionStart"]).some((c) => /--path-rules-reset/.test(c))) problems.push("path rules, but no SessionStart --path-rules-reset");
+    let chars = 0;
+    for (let n = 1; n <= parts.length; n++) {
+      let text = "";
+      try { text = JSON.parse(run(n)).hookSpecificOutput.additionalContext; } catch { problems.push(`part ${n} is not hook JSON`); continue; }
+      chars += text.length;
+      if (text.length >= 10000) problems.push(`part ${n} has ${text.length} characters, at or above the cap of 10000`);
+      if (!project && /\{%|%\}|\{\{|\}\}/.test(text)) problems.push(`part ${n} has leftover template tags`);
+    }
+    // Path-scoped parts: one file per glob, as the PostToolUse hook gets it,
+    // in a session of its own so that the once-per-session markers start empty.
+    const probes = new Set(fs.readdirSync(rulesDir).filter((f) => !f.startsWith(".")).flatMap((f) => {
+      const fm = fs.readFileSync(path.join(rulesDir, f), "utf8").match(/^---\n([\s\S]*?)\n---/);
+      return fm ? [...fm[1].matchAll(/^\s*-\s*["']?([^"'\n]+)/gm)].map((g) => g[1].replace(/\*\*\//g, "").replace(/[*?]/g, "x")) : [];
+    }));
+    const seen = new Set();
+    for (const file of probes) {
+      for (let n = 1; n <= pathParts.length; n++) {
+        const session = `check-templates-${process.pid}-${path.basename(cwd)}-${file.replace(/\W/g, "_")}-${n}`;
+        let out;
+        try { out = execFileSync("node", [render, "--path-rules", String(n), ...flags], { cwd, encoding: "utf8", input: JSON.stringify({ session_id: session, tool_input: { file_path: path.join(cwd, file) } }) }); }
+        catch (e) { out = `ERROR: ${e.message}`; }
+        fs.rmSync(path.join(os.tmpdir(), "claude-path-rules", session), { recursive: true, force: true });
+        if (!out.trim()) continue;
+        let text = "";
+        try { text = JSON.parse(out).hookSpecificOutput.additionalContext; } catch { problems.push(`path part ${n} for ${file} is not hook JSON`); continue; }
+        [...text.matchAll(/^(?:Project rule|Rule) `([^`]+)`/gm)].forEach((m) => seen.add(m[1]));
+        if (text.length >= 10000) problems.push(`path part ${n} for ${file} has ${text.length} characters, at or above the cap of 10000`);
+        if (!project && /\{%|%\}|\{\{|\}\}/.test(text)) problems.push(`path part ${n} for ${file} has leftover template tags`);
+      }
+    }
+    const scoped = pathParts.flatMap((l) => l.replace(/^.*chars: /, "").split(" "));
+    const unseen = scoped.filter((r) => !seen.has(r));
+    if (unseen.length) problems.push(`path rules never injected for a file their globs match: ${unseen.join(" ")}`);
+    const label = `${path.basename(cwd)}/${name}:rules`.padEnd(28);
+    console.log(`${problems.length ? "FAIL" : "ok  "} ${label} ${(chars / 1024).toFixed(1).padStart(5)} KB  ${parts.length} parts, ${scoped.length} path rules${problems.length ? "  " + problems.join("; ") : ""}`);
+    if (problems.length) failed++;
+  }
+}
+fs.rmSync(tmp, { recursive: true, force: true });
+process.exit(failed ? 1 : 0);

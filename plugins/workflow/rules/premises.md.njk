@@ -1,0 +1,15 @@
+# Premises: find the use that needs a thing before building on it
+
+A requirement in an issue or a page, a mechanism in the code, a format or a convention can each be a premise that nothing needs.
+Building on one makes it harder to remove, and the next workaround then needs the first.
+This rule covers how to reason about such a premise in a session; the `unneeded` audit habit covers what it leaves in the code, and `/fix` questions an issue's premises before planning.
+
+- **Before building on something, find the use that needs it:** the code that reads it, and what that code would do without it.
+  A page, an issue or the code saying that something is done is not evidence that it is needed.
+  Only a use is.
+- **When a premise causes a problem, ask whether it is needed** before you propose a fix that keeps it.
+  Removing an unneeded premise often removes the problem and its workaround together.
+- **When the user asks why the code does something, answer with the use that needs it.**
+  Restating what the code or a page does is not an answer.
+  If you find no use, say so.
+- **Ask the user about a premise from a page or an issue that looks unneeded,** before anything is built on it.

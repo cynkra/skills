@@ -1,0 +1,22 @@
+# A rule or heuristic is judged on more than the input at hand
+
+When you build a rule, a heuristic or a mechanism that keeps state, do not tune and judge it on the one input in front of you: one data set, one board, one sequence of operations.
+That input is one point among the inputs that the code will meet.
+A rule tuned until that point looks right fits that point's accidents, and every check passes, since the checks use the same input.
+The failure shows on the next input, in someone else's hands, as behaviour that looks arbitrary.
+
+This is overfitting, and the established remedy is property-based testing over generated inputs (Claessen and Hughes, QuickCheck).
+
+- **Define a rule by quantities of what it acts on,** not by the extent or the shape of the input that it was tried on.
+- **Before the rule counts as done, run it on inputs that vary each property that could change its result,** generated if real inputs are few, against criteria fixed before the run.
+  Vary size, shape, direction and order: a transposed, a larger or a smaller input.
+- **Run a mechanism that keeps state between operations,** such as a memory to undo or a cache, on operations in random orders and interleavings, not one at a time.
+
+Examples of what goes wrong:
+
+- A special case for one axis, a threshold or a constant that comes from how the example happens to be shaped or sized.
+- Tests that all use one fixture, so that no test changes the property that the rule's result depends on.
+- A memory or an undo that is tested by doing an operation and undoing it straight away, never with other operations in between.
+- A layout that places items along a fixed extent, tuned on the counts that the example holds, which pushes the items past the extent or onto each other as their count grows.
+
+A rule meant for one known input, such as a script for one data set, needs none of this.

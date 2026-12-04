@@ -1,0 +1,259 @@
+{% block intro %}
+Once a PR number is in hand, run the review in the order below.
+Do not post anything to GitHub until the user has approved each comment and the final payload.
+{% endblock %}
+
+{% block the_work_env %}
+## The work env
+
+Work inside a work environment from `/work`, so that every file the review creates lands in one place that one command removes.
+If the session already has one open, use it rather than creating a second.
+Otherwise run `/work create pr<N>-review`.
+If `pr<N>-review` exists already, another session made it, and adopting it needs **explicit operator approval** (the `task-env-isolation` rule): ask the user before `/work continue pr<N>-review`, and do not touch anything in it until they say yes.
+Write everything (fetched files, the checkout, logs, the review payload) to the env's scratch directory, `$SCRATCH` below, as "Scratch space" in `/work` says.
+Never `/tmp`.
+{% endblock %}
+
+{% block gather_context %}
+## 1. Gather context
+
+Run these in parallel:
+
+- `gh api repos/{OWNER}/{REPO}/pulls/{N} --jq '{title, body, state, author: .user.login, head: .head.ref, base: .base.ref, head_sha: .head.sha, additions, deletions, changed_files, draft, mergeable, mergeable_state}'`
+- `gh api repos/{OWNER}/{REPO}/pulls/{N}/files --jq '.[] | {filename, status, additions, deletions, patch}'`
+- `gh pr checks {N}` (CI status)
+- `gh api repos/{OWNER}/{REPO}/pulls/{N}/reviews` and `.../comments` (prior reviews, to avoid duplication)
+
+If the PR body references issues (`Fixes #X`, `Closes #Y`), fetch each with `gh api repos/{OWNER}/{REPO}/issues/{X} --jq '{title, body, state}'`: the linked issues are usually the authoritative spec for what the PR is supposed to fix.
+
+{% if settings_dir %}
+If the project has notes on the PR's author, `{{ settings_dir }}/review/authors/<login>.md`, read them now.
+They list what needed a second look in that author's earlier PRs, and section 4 checks the PR against each point.
+Once the review is done, propose to the user any new point it turned up, with the PR it came from.
+{% else %}
+The project has no `.claude/skill-config` directory, so it keeps no notes on authors.
+{% endif %}
+
+For non-trivial changes, fetch the **post-change** version of each touched file at the PR head, so that you see the surrounding code (the diff alone often hides interactions):
+
+```sh
+gh api "repos/{OWNER}/{REPO}/contents/{path}?ref={head_ref}" --jq '.content' | base64 -d > "$SCRATCH/pr{N}-{basename}"
+```
+
+Read enough surrounding lines to understand the change in context, not just the hunk.
+
+Decide the mode and the register of the review by **whose repo it is**.
+For an R package, the maintainer (`cre`) in DESCRIPTION says it; otherwise the repo's owner and the user's permission on it (`gh repo view --json owner,viewerPermission`).
+{% endblock %}
+
+{% block pick_the_mode %}
+## 2. Pick the mode
+
+A review ends one of two ways:
+
+- **Review**: post line comments and a verdict, as sections 5 to 7 describe.
+- **Take-over**: fix on the PR's own branch whatever has a clear fix, and tell the author on the PR what changed and why, as section 8 describes.
+  Calls you can't make go to the user, and what the user can't decide goes to the author as an open question.
+
+As soon as section 1 has made the state of the PR clear, ask the user which mode to take, with your recommendation, and before checking anything out, since the two modes check out differently.
+On the user's own repos the answer is usually a take-over; on someone else's repo it is a review.
+The notes on an author can say otherwise for their PRs.
+A take-over pushes to the PR's branch, so that branch has to live in the repo itself, not in a fork.
+
+A PR that changes what users see is shown to the user with this question, as section 3's UI bullet describes, since neither the mode nor any call on the UI can be weighed from a description.
+The head unpacked as for a review is enough for that, whichever mode follows.
+{% endblock %}
+
+{% block check_out %}
+## 3. Check out the PR locally (when warranted)
+
+For anything beyond a trivial doc or typo change, get the code onto disk so you can run it.
+Reading patches alone misses behaviour issues that a build or a test run would catch immediately.
+
+A review only reads the code, so unpack the PR head into the scratch directory rather than creating a worktree.
+That leaves no branch behind, never touches the shared checkout's `.git`, and works for PRs from forks too:
+
+```sh
+SHA=$(gh pr view {N} --repo {OWNER}/{REPO} --json headRefOid --jq .headRefOid)
+mkdir -p "$SCRATCH/pr{N}"
+gh api "repos/{OWNER}/{REPO}/tarball/$SHA" | tar -xz -C "$SCRATCH/pr{N}" --strip-components=1
+```
+
+A take-over commits to the PR's branch instead, so it checks that branch out into a worktree of the env.
+`/work add` always creates a branch, so let it create one under the PR branch's name, reset that to the PR head, and track the remote branch, which is what lets `/work clean` see unpushed commits:
+
+```
+/work add pr<N>-review <repo> <head_ref>
+```
+
+```sh
+cd <the worktree /work add reports>
+gh pr checkout {N} --force
+git branch --set-upstream-to=origin/{head_ref}
+```
+
+If `/work add` fails because a local branch of that name exists already, delete it in the main checkout with `git branch -D {head_ref}` once it holds nothing the PR's branch lacks.
+
+Run tooling as `/work` says for its env (for an R package, from the task root, so that the task library applies).
+Then:
+
+- Install or refresh dependencies if needed, into the env.
+- Run the project's test suite, or at least the tests the PR touches.
+  A failing test on the head branch is the single highest-signal finding you can report.
+  For an R package, use `testthat::test_local("<checkout>")`, not `pkgload::load_all()` with `testthat::test_dir()`, which strips the package context and breaks namespace-aware code paths.
+- To show that a new test catches the bug it claims to, unpack the base commit the same way (into `$SCRATCH/base`), copy the PR's test file in, and run it there: it should fail.
+- For **UI or frontend changes**, run the base and the head, and exercise the changed feature in a browser.
+{% if project.ui_check %}
+  Run them as the project does for its own UI checks: {{ project.ui_check }}.
+{% else %}
+  Run them as the project's `serve` skill describes, if it has one; otherwise with the project's dev server.
+{% endif %}
+  Verify the golden path, then look for regressions in adjacent areas the diff doesn't directly touch.
+  Then show the user every change a user of the app would notice, before asking for any call on it: screenshots of base and head side by side if a static view shows the difference, and both served live, each with its URL, if the user has to use the feature to get a feel for it, as with a new page, a changed flow or a different way of working.
+  Say what neither shows, such as a flash on load, and measure that instead.
+  Review by description does not work for a UI: in one review a modal had become a page of the sidebar, and the user could not judge the findings about it until they saw it.
+- For server or library changes with example apps or vignettes, run them.
+
+In an env the session already had open, the env's dependencies belong to that env's task.
+Do not install anything into it for the review, and do not run the tests there if it holds a build from the env's worktrees or lacks a package they need; tell the user instead, who can let that task finish first.
+(In an R task library, `find library -mindepth 1 -maxdepth 1 ! -type l` lists such builds.)
+
+Skip the checkout for doc-only PRs, single-line fixes with obvious correctness, and PRs whose CI already covers everything you'd run locally.
+{% endblock %}
+
+{% block substantive_review %}
+## 4. Form a substantive review
+
+You're looking for real issues, not style nits.
+Focus areas:
+
+- **Asymmetries and edge cases**: does the code handle the inverse direction of what it does in one direction (lock → unlock as well as unlock → lock)?
+- **Untested code paths**: what flows does the diff enable that no test covers?
+- **Interactions between changes**: do the changes in this PR combine to enable a new flow that none of them individually anticipates?
+- **Overclaiming comments**: does an inline comment in the diff describe a guarantee the code doesn't actually provide?
+- **Out-of-scope adjacencies**: code not changed in the diff that is now inconsistent with the changes.
+  Note these, but don't anchor them inline: they belong in the summary body.
+- **Test quality**: do the new tests actually exercise the failure mode the PR claims to fix? Are assertions direct or indirect?
+- **The author's notes**: if section 1 found notes on the author, go through each of their points.
+
+Style nits and naming preferences are fine to include but should not be the bulk of the review.
+
+Present the analysis to the user as a plain text response first.
+Point to code with `file://` links and a line fragment, as `~/.claude/rules/chat-output.md` describes, so they can click through.
+Put the screenshots of section 3 next to the findings they show, linked as `file://` URIs, and give the preview URLs as autolinks, in angle brackets.
+Do not draft API payloads at this stage: the user may want to discuss findings, drop some, add others, before anything goes to GitHub.
+
+In a repo someone else maintains, write each finding as an observation and its evidence: do not rank findings as blocking or non-blocking, and do not lean towards requesting changes.
+The review there is advice, and the maintainer decides what gates their merge.
+
+In a repo the user maintains, a PR does not change the version: reject any change to the package's version (`Version` in DESCRIPTION, a dev version such as `0.1.3.9000` included).
+The user sets versions.
+Ask for the change to be dropped in a review, and drop it in a take-over.
+When the base already carries a dev version, ask the user which version to set, after checking which packages require it: one PR went to the next minor rather than the next patch because a dependent package required the dev version and its maintainer kept that floor.
+A repo someone else maintains keeps its own versioning.
+
+In a take-over, present the findings sorted into the fixes you would make and the calls you need from the user, and start fixing once the user has confirmed the split.
+
+Before calling code dead, in a finding or in a fix, find everything that still uses it and compare with and without it.
+In one PR an event no longer did what its comment said, but other widgets still relied on it.
+Something the API allows has to work whether or not anyone uses it yet: make it work, the better choice when the fix is cheap, or forbid it explicitly, but never drop it because nothing uses it today.
+{% endblock %}
+
+{% block drafting_comments %}
+## 5. Drafting comments for posting
+
+This section and the next two are the review mode; a take-over continues at section 8.
+
+When the user asks to post the review, draft inline line-anchored comments, not one bundled body.
+Line comments are easier to address and easier to discuss.
+
+Each comment needs `path`, `line` (in the file at the PR head), `side: "RIGHT"` and `body`.
+The `line` must be part of the diff (a changed line or a hunk-context line).
+If a point references code outside the diff entirely, fold it into the top-level `body` of the review instead of anchoring it inline.
+
+Walk through the comments **one by one** for the user's approval.
+After each, the user may approve, edit or skip; don't move on until they've responded.
+{% endblock %}
+
+{% block verdict %}
+## 6. Final payload and verdict
+
+After all inline comments are settled, draft the **summary body** and pick the **verdict** together: they're a pair.
+The body sets the framing the verdict lands in: an `APPROVE` reads very differently with "LGTM, a few thoughts inline" than with a wall of caveats, and a `REQUEST_CHANGES` needs the body to spell out what the author has to do before re-review.
+
+Draft the body, check it and the inline comments with the `writing` skill (`/writing check`), if it is installed, then propose a verdict and present both to the user in the same turn.
+Fold into the body:
+
+- A one-line overall take that matches the verdict.
+- Anything that doesn't anchor to a diff line (out-of-scope adjacencies, cross-cutting observations, follow-up suggestions).
+- For `REQUEST_CHANGES`: an explicit list of what needs to change. The API rejects an empty body on this verdict.
+
+The body states what holds in plain words, as in "the table looks and behaves as before".
+It leaves out the testing behind such a statement: the browser, the viewport sizes, the data used, a pixel comparison.
+In one PR the user cut such details from a draft body as not helpful.
+
+Pick the verdict by whose repo it is.
+In a repo someone else maintains, it is `COMMENT` at worst and `APPROVE` at best, never `REQUEST_CHANGES`, and the body and comments keep that register: no "blocking" or "non-blocking", no "must", no merge-gating language.
+A measured defect reads just as forcefully under `COMMENT`.
+In the user's own repos the full table applies, `REQUEST_CHANGES` included.
+
+| `event` | When |
+|---|---|
+| `APPROVE` | PR is good to merge; comments are non-blocking suggestions |
+| `COMMENT` | Honest "questions/observations, no verdict": comments are recorded but neither approve nor block |
+| `REQUEST_CHANGES` | Genuinely blocking issues, in the user's own repos only; requires a non-empty body |
+| `PENDING` (omit `event`) | Save as draft; the user submits later in the UI |
+
+You can't `APPROVE` or `REQUEST_CHANGES` your own PR: the API rejects those for the PR's author.
+
+Once the user has settled both the body and the verdict, show the **full final JSON payload** (event, body, comments array) and wait for an explicit go-ahead before submitting.
+{% endblock %}
+
+{% block submit %}
+## 7. Submit
+
+Write the payload to `$SCRATCH/pr{N}-review.json` and submit it as one atomic review:
+
+```sh
+gh api --method POST repos/{OWNER}/{REPO}/pulls/{N}/reviews \
+  --input "$SCRATCH/pr{N}-review.json" \
+  --jq '{id, state, html_url, submitted_at}'
+```
+
+Report the `html_url` back to the user.
+{% endblock %}
+
+{% block take_over %}
+## 8. Taking over the PR
+
+Choosing a take-over is the user's go-ahead to commit and push to the PR's branch.
+
+- **Fix what has a clear fix.** Commit with `/commit`, which runs the project's checks, push to the PR's branch with `git push`, and watch CI as `/pr` does.
+- **Show what a fix changes on screen.** A fix that changes what users see is shown the same way, the PR's head against the fixed branch, when you report the fixes.
+- **Bring every call you can't make to the user.** Whatever you can't resolve, or aren't sure how best to resolve, goes to the user with the options as you see them.
+  Implement what the user decides.
+  What the user can't decide becomes an open question for the author.
+- **Ask the author.** Post the open questions as one comment on the PR once they are settled, so that the author can weigh in while the fixes go in.
+- **Tell the author what changed.** Once the fixes are pushed, post a comment saying what changed and why, so that the author can follow the branch without reading every commit.
+
+Post both with `gh pr comment {N} --body-file <file>`, the file in the scratch directory, and only after the user has approved the draft, shown rendered as for a review.
+{% endblock %}
+
+{% block clean_up %}
+## 9. Clean up
+
+Once the review or the take-over's last comment is posted, ask the user whether to run `/work clean pr<N>-review` on an env the review created; it removes the checkout, the payload and every other file the review made.
+After a take-over, the local copy of the PR's branch stays in the main checkout.
+Once `/work clean` has gone through, which it only does with nothing unpushed, delete that copy with `git branch -D {head_ref}` in the main checkout.
+An env the session already had open stays, and its own `/work clean` removes the review's files later.
+{% endblock %}
+
+{% block session_title %}
+## Session title
+
+    ~/.claude/scripts/session-stage.py "Review <repo>#<pr>: reading"
+
+Then `mode?` while the user picks the mode, and `comments drafted` when the payload, or a take-over's comment, is ready for approval: both mark the conversation as needing the user before anything is posted.
+A take-over runs `fixing` and `CI running` in between.
+See `~/.claude/rules/session-titles.md`.
+{% endblock %}

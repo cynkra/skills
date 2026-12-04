@@ -1,0 +1,82 @@
+---
+paths:
+  - "**/*.R"
+  - "**/*.Rmd"
+  - "**/*.qmd"
+---
+
+# R documentation and tests
+
+This rule goes with the `r-style` rule, which covers formatting, code style and file names.
+
+## Documentation
+
+**Default: group, do not fragment.**
+Each new function attaches to the help topic of the most related existing topic, through `@rdname`.
+A standalone Rd page is the rare exception.
+It is reserved for a distinct top-level concept that has no natural home.
+It is *not* the default, and the two-word `@name` guidance below does not license one.
+
+- **Symmetric multi-class generics attach to each class's topic.**
+  For example, blockr.core documents the S3 methods `split.blocks`, `split.links` and `split.stacks` under `@rdname new_block`, `@rdname new_link` and `@rdname new_stack`.
+  It does *not* give them a shared `split-container.Rd`.
+  Each method then appears in the Usage section of its container's topic.
+
+- **What "folding in" means.**
+  Use `@rdname`, and add `@param` for any new parameter.
+  Drop a standalone `@title`, `@description`, `@return` and `@examples`: the existing topic carries those.
+  If a sentence of prose is warranted, extend the existing topic instead of writing a new one.
+
+- **Do not over-document wrappers.**
+  A simple helper may not need a roxygen block of its own at all.
+  Group it with the main function that it supports.
+
+- **Use two-word names for the rare standalone page.**
+  When a topic genuinely earns a help file of its own (a distinct concept, not a group of methods), use `@name short-kebab` so that the Rd file name stays short.
+  An example from blockr.core is `@name block-roclet` for `block_registration_roclet()`.
+
+- **Rd files are generated.**
+  Never hand-edit `man/*.Rd` or `NAMESPACE`; see the `roxygen-rd` rule.
+
+## Testing
+
+Always run tests and verify that they work before you claim they are complete.
+Do not be optimistic about test code: execute it to catch failures.
+
+**Prove that a regression test catches the bug.**
+Run a new regression test against the *unfixed* code and watch it fail before you rely on it.
+A test that passes both before and after the fix asserts nothing.
+
+**Use unit tests for logic and a thin end-to-end layer for the seams.**
+Keep most of the coverage in fast unit tests.
+Some bugs live in the *composition* of layers that each pass their unit tests.
+For example, HTML rendered by the server and a JavaScript handler on the client can together produce a doubled DOM.
+No unit test observes that seam.
+Add a small number of shinytest2 end-to-end tests there, and keep them thin.
+
+**In end-to-end tests, assert specific DOM facts, never UI snapshots.**
+Read the rendered DOM with `app$get_html(selector)`, parse it with `xml2`, and assert on counts, `data-*` ids, label text and uniqueness.
+Snapshots (`expect_values`, screenshots) are brittle, because any incidental change fails them.
+They are also blind, because a wrong DOM still makes a snapshot.
+In shinytest2 they are also flaky, and they delete themselves when a run fails partway.
+A parsed-DOM assertion states the contract explicitly and leaves no snapshot files to rot.
+xml2 has no CSS selector.
+Match a class token exactly with `contains(concat(' ', normalize-space(@class), ' '), ' token ')`, since one class can be a prefix of another (`blockr-view-item` and `blockr-view-item-name`).
+
+**Count broken tests from each test's results, not from the summary data frame.**
+To tally outcomes in code, do not read the `error` and `failed` columns of `as.data.frame(testthat::test_local(...))`.
+testthat sets the `error` column only when a test's *last* result is an error.
+The `failed` column counts failures but not errors.
+A test whose error is followed by an `on.exit()` expectation, as in DBItest's bind tests, therefore reads as passing.
+Classify each test from its own results:
+
+```r
+res <- testthat::test_local(path, reporter = "silent", stop_on_failure = FALSE)
+broken <- vapply(res, function(test) {
+  any(vapply(test$results, inherits, logical(1L),
+    c("expectation_error", "expectation_failure")))
+}, logical(1L))
+vapply(res[broken], `[[`, character(1L), "test")
+```
+
+For a count alone, the `[ FAIL n | ... ]` line of the default reporter counts every broken expectation.

@@ -1,0 +1,62 @@
+# Prose mechanics: never open a sentence on a case-forced token
+
+Applies to **all** prose, not only GitHub: issue / PR / review bodies,
+vignettes (`.qmd`/`.Rmd`), roxygen, README, package docs, and in-code
+comments. The rest of the house style for a GitHub body — what to claim,
+what to cut, how to post it — lives in the `/report` and `/pr` skills.
+**Load the skill before composing any issue, PR, review or comment body**,
+including when you got there through ordinary conversation rather than by
+typing the command — that is exactly when the style gets missed, because
+hard-wrapped prose reads fine as a local file and renders broken the moment
+it is posted.
+
+**Write to GitHub with the `gh` CLI**; there is no GitHub MCP server. A
+`PreToolUse` hook checks every title and body that `gh` is about to post: it refuses the call when
+a sentence opens on a lower-case word or inline code, when a paragraph is
+hard-wrapped, or when a sentence breaks one of the `writing` skill's
+habits, and lists each finding with a rewrite. Rewrite those sentences and
+post again. The hook sees `--title`, `--body`, heredocs and the files that
+`--body-file`, `-F @file` and `--input` name, but not a write routed
+through a script of your own, so post with `gh` directly.
+
+
+A sentence must start on a capital. Never begin one — or a **title** —
+with a word that forces lower-case (a code identifier like `pin_write()`,
+a lower-case package name like `shinychat`), and never begin one with
+inline code at all.
+
+Recast so a capitalized word leads. A bare "The " prefix fixes most of
+them:
+
+- "The `foo()` call is the part that…", not "`foo()` is the part that…"
+- "Both `a()` and `b()` build…", not "`a()` / `b()` build…"
+- "Then `foo()` calls…", not "`foo()` then calls…"
+- "Versions: shinychat 0.4.0…", not "shinychat 0.4.0…"
+
+Or fold a code-leading sentence into the one before it by swapping the
+period for a colon or an "and".
+
+Titles get the same treatment, plus: **backtick identifiers in the title
+too** (`pin_write()`, not pin_write()), and never open a title with a
+bracketed `[tag]` prefix — restructure so a capitalized word leads and
+the identifier sits mid-title.
+
+**Audit before showing any draft — treat a skipped audit as the defect.**
+Knowing this rule has repeatedly not been enough; what fails is the
+check. A plain grep misses the most common case (a violation at the start
+of a paragraph), reads as clean, and licenses shipping the draft. Use:
+
+```sh
+python3 {{ plugin_root }}/scripts/case-audit.py DRAFT.md path/to/changed.R path/to/changed.ts
+```
+
+It flags all three positions — paragraph start, mid-line after `.?!`, and
+the hard-wrapped continuation — skips fenced code blocks, and reads a code
+file comment-only, by the comment syntax of its type: R, TypeScript and
+JavaScript, CSS, Python with its docstrings, shell, YAML, JSON and more,
+skipping example sections and directives such as `# nolint`. Audit the
+**diff** as well as the markdown: this has shipped inside a committed R
+comment. Expect pre-existing hits in files you are only touching — fix
+your own added lines, and do not churn the maintainer's existing prose in
+an unrelated PR. A NEWS.md `# <pkg> (development version)` heading is a
+known false positive.

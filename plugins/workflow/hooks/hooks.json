@@ -1,0 +1,104 @@
+{
+  "description": "Loads the plugin's rules and the project's (rules/ in its .claude/skill-config) into every session, and again after /clear and compaction, not on resume; loads path-scoped project rules when a tool first touches a matching file; refuses Bash commands the rules forbid, checks text bound for GitHub against the writing habits, and tells compaction what to keep.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --rules 1 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --rules 2 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --rules 3 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --rules 4 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --rules 5 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --rules 1 --project 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --rules 2 --project 2>/dev/null; true",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules-reset --project 2>/dev/null; true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/bash-guard.py\" 2>/dev/null; true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/gh-prose-check.py\"",
+            "timeout": 180,
+            "statusMessage": "Checking the text for GitHub against the writing habits"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/compact.md\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 1 --project 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 2 --project 2>/dev/null; true",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

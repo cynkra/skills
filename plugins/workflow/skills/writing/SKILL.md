@@ -1,0 +1,60 @@
+---
+name: writing
+description: Use when the user objects to how something is written, as in "I can't parse this", "this is hard to read", "what does X mean", "don't write it like that" or "add this as a writing habit"; when a draft for GitHub (an issue, a PR body or title, a review, a comment, a commit message) should be checked before the user sees it; or for `/writing list`, `/writing check <file>` and `/writing add`.
+argument-hint: "list | check [file] | add"
+---
+
+# Writing
+
+Check prose against a catalogue of writing habits, and grow the catalogue from the user's corrections.
+Each habit is a construction that a writer, Claude included, falls into and that the user has to read twice: putting "not" on the noun, making an event the actor, using "where" for a time.
+Each is grounded in the literature on clear writing, mainly Williams's *Style: Lessons in Clarity and Grace*, Gopen and Swan's "The Science of Scientific Writing", Simplified Technical English (ASD-STE100) and the plain language guidelines, and carries the user's own before and after pairs.
+The `writing` rule, which this plugin loads into every session, states the principles for every reply; this skill holds the detail and the examples.
+
+## Commands
+
+The arguments, `$ARGUMENTS`, name a command.
+With none, run `check` on the draft at hand if there is one, and print the index otherwise.
+
+- `list` prints the index of [Habits](#habits) and nothing else.
+- `check [file]` checks a draft, as [Check](#check) describes: the file, or the draft that the conversation is about.
+- `add` turns the user's latest correction into an example or a habit, as [Adding to the catalogue](#adding-to-the-catalogue) describes.
+
+## Habits
+
+The index, `references/habits.md`:
+
+!`cat "${CLAUDE_SKILL_DIR}/references/habits.md" 2>/dev/null || echo "(index missing)"`
+
+Each habit's entry is `references/habits/<id>.md`: what the writer does, what the user wants instead, why it fails, its examples, what is not the habit, and how to recognise it.
+
+## Check
+
+1. **Read the entries.** Read every habit's entry under `${CLAUDE_SKILL_DIR}/references/habits/`.
+   For a draft of more than about 500 words, give the draft's path and the habits directory to a subagent and have it run steps 2 and 3, so that the entries stay out of this session's context.
+2. **Read the draft one sentence at a time,** as a reader who sees it for the first time.
+   For each sentence, check each habit's "How to recognise it", then its "Not this habit".
+   Leave code, commands, quotations and names alone.
+3. **Rewrite each finding** so that it follows the entry's "What the user wants instead", keeping its meaning, its facts and its links.
+   If a rewrite would need a guess about what the sentence means, ask instead of guessing.
+4. **Report.** For a draft that you are about to show the user or post, apply the rewrites and show the draft as it now reads, followed by a short list of what changed: the habit and the sentence before and after.
+   For a file that the user asked to check, list the findings, each with its habit, the sentence and the rewrite, and change the file only once the user says so.
+   With no findings, say so in a line.
+
+## Adding to the catalogue
+
+When the user objects to a sentence or a word, or asks to add one, propose an addition; the user makes the call.
+
+- **Find the construction.** Name what made the sentence hard to read: the word order, the negation, the actor, the reference, the word.
+  A word that the user simply prefers is a matter of the project's vocabulary, such as a glossary, not of this catalogue.
+- **One already here.** If the construction is a habit in the index, add the sentence as an example to that habit's file: the sentence before, the rewrite after, and where it came from, such as "a blockr PR title".
+  If an example in the file is an illustration rather than a real case, the real case replaces it.
+- **A new habit.** Otherwise draft an entry, `references/habits/<id>.md`, with an ID of a word or two that the user agrees to.
+  Name the established principle that the construction breaks and its source on the "Known as" line, as the other entries do; if nothing known fits, say so and why the habit is still real.
+  Add a row at the end of the index, `references/habits.md`, with the ID, the name and the principle in a few words.
+- **The user's call.** Show the example or the entry in the reply, rendered, and add it only once the user says yes.
+- **Where the files live.** The catalogue is part of this skill, in `references/` of its source repo.
+  An installed copy, such as a plugin cache or a copy that a workspace provisions, is replaced on its next update, so never edit it there.
+  Make the change in a clone of the skill's source repo, pull first, commit and push; if this session has none, give the user the example or entry to add there.
+- **The output style.** If the user has an output style with before and after pairs, such as one built from this catalogue, it carries a few of them in every session.
+  When a habit keeps coming back, offer to move one of its pairs there; the user picks which.

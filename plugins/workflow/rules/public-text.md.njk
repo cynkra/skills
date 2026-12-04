@@ -1,0 +1,24 @@
+# Public text: no private links, no proprietary detail, written for outsiders
+
+An organisation's repos can be public or private, and a public one can sit next to private ones with the same prefix.
+Whatever goes into a public repo is public, and so is its history: pages, issues, pull request bodies, reviews, comments and commit messages.
+A page in a public wiki once linked 19 times into a private repo and quoted the column conventions of an internal study's data.
+
+Before you link or quote a repo from public text, check its visibility:
+
+```sh
+gh repo view <owner>/<repo> --json visibility --jq .visibility
+```
+
+- **Never link into a private repo from public text.**
+  An outside reader gets a 404, while the link still names the repo, the path and the commit.
+  State what the evidence shows instead, and name where it lives, as in "the clinical data explorer's script".
+  Leave the link out without remarking on it: a clause such as "which is private" gives the reader nothing to use.
+- **Never quote what a private repo holds:** its code, documents, notes, test questions or data.
+  Proprietary detail includes how an internal study's data is shaped (its tables, column names, types and conventions, even when demo code copies them onto public data), how an internal app is deployed and configured, and a company's network or infrastructure.
+  If an argument needs such a fact, state the general point that it supports.
+- **Write for a reader outside the team.**
+  Name an internal app by what it is, such as "the clinical data explorer" rather than its codename, and a skill, function or file by what it does.
+  Keep a domain term, such as an ADaM variable, only if the reader needs it, and then introduce it, as in "the actual treatment arm, `ACTARM`"; otherwise describe it.
+- **When unsure whether a detail may go public, ask before posting.**
+  A detail removed later stays in the history of the repo and of its pull requests.

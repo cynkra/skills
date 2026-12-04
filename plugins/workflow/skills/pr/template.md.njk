@@ -1,0 +1,191 @@
+{% block intro %}
+**This skill opens the PR and watches its CI. It never marks the PR ready for merging, never merges and never enqueues.**
+Merging belongs to `/merge`, which runs only when the user asks for it.
+{% endblock %}
+
+{% block pre_flight %}
+## Pre-flight
+
+1. **Refuse on the default branch** (`main`, or what `git symbolic-ref refs/remotes/origin/HEAD` names).
+   Changes land on a feature branch first, through `/commit`.
+2. **Refuse with uncommitted changes.** Tell the user to `/commit` first.
+   Never auto-stash, never auto-commit.
+3. **Push access.** If `gh repo view --json viewerPermission --jq .viewerPermission` reports `READ` or `TRIAGE`, the branch lives on your fork, as [references/fork.md](references/fork.md) describes.
+4. **Push.** With no upstream, `git push -u origin <branch>`; otherwise `git push`.
+   If the push fails because the remote has diverged, stop and surface it.
+   Never force.
+{% endblock %}
+
+{% block create_the_pr %}
+## Create the PR
+
+Branches are named `<n>-<descriptor>` by `/work add`, so take the issue number `n` from the branch name to wire the closing keyword.
+If the branch does not match `^[0-9]+-`, ask the user which issue this PR closes before going on, in plain text.
+
+```sh
+N=$(git rev-parse --abbrev-ref HEAD | sed -n 's/^\([0-9]\+\)-.*/\1/p')
+TITLE=$(git log -1 --pretty=%s)
+DEFAULT=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+BASE=$(git config --get "branch.$(git branch --show-current).gh-merge-base" || echo "$DEFAULT")
+
+PR_URL=$(gh pr create --draft --base "$BASE" --title "$TITLE" --body "$(cat <<EOF
+## Summary
+
+<2–5 bullet points: what changed and why>
+
+Fixes #${N}
+EOF
+)")
+PR=$(basename "$PR_URL")
+```
+
+- **Base:** the default branch, unless the branch was built on an integration branch, which `/work add` records as the branch's `gh-merge-base`.
+- **Title:** reuse the last commit subject verbatim for a single-commit PR.
+  For several commits, pick a subject that covers the set, in the same format as the commit subjects: imperative mood, under 70 characters.
+{% if project.commit.subject == "conventional" %}
+  The title follows the commit subject format, `<type>(<scope>): <subject>`{% if project.commit.scopes | length %} with the scopes `/commit` lists{% endif %}; for several commits pick the type and scope that cover the set.
+{% endif %}
+- **Body:** a short `## Summary` (2–5 bullets) plus a `Fixes #<N>` trailer.
+  No checklists, no boilerplate, no test-plan template.
+{% if project.design_pages %}
+  If the PR departs from what its issue asks or from the design pages the issue builds on, or settles something they leave open, add a `## Where this departs from the pages` section before the trailer.
+  Head it `## Where this departs from the issue` if no pages stand behind it.
+  One bullet each: what the issue or the pages say, what the PR does, and why, so that the pages can follow.
+{% else %}
+  If the PR departs from what its issue asks, or settles something it leaves open, add a `## Where this departs from the issue` section before the trailer.
+  One bullet each: what the issue says, what the PR does, and why.
+{% endif %}
+  Leave the section out if there is none.
+- **Draft, always.** Marking it ready and merging it belong to `/merge`.
+{% if project.integration_branches %}
+  The PR of a rewrite's issue, one built on a rewrite's integration branch, is the exception to "draft, always": `{{ project.integration_branches.guide }}` says when to mark it ready and what comes next.
+{% endif %}
+
+### Keep the body lean
+
+The reviewer reads this, and filler costs their attention.
+
+- **Don't restate what CI reports.** No "Tests / lints" or pass-count sections: CI gates the merge, and its badges are the source of truth.
+- **Don't teach the feature.** The vignette, the reference docs and the changelog are the documentation.
+  The body says what changed and why, not how to use the result; usage examples belong in the docs.
+- **Lead with the load-bearing reason.** State the bug, constraint or invariant that forced the change; cut size estimates, marketing language and "various improvements".
+- **Migration goes in the body.** A breaking change gets a before/after table, so that reviewers and downstream users need not dig through commits.
+- **Never cite a commit SHA on a branch you might rebase.** A force-push orphans it and the link leads nowhere.
+  Say "applied", or name the commit by its subject.
+- **Don't hard-wrap prose.** GitHub flows paragraphs on render, so write each paragraph on one line; tables, code blocks and lists wrap by their structure.
+  The `github-prose` rule covers the rest of the mechanics, such as never opening a sentence or the title on inline code.
+- **Check the title and body with the `writing` skill** (`/writing check`), if it is installed, before you create or edit the PR, and apply its rewrites.
+  A title is read first and alone, often in a list, so it gets the closest read.
+{% endblock %}
+
+{% block one_pr_per_session %}
+## One PR per session
+
+A session opens one PR.
+Never start work toward a second, a branch, worktree or PR in this repo or any other, unless the user explicitly asks for exactly that.
+A change the PR needs in another repo is an issue filed there for another agent (the `report` skill), and naming a second PR in a plan is not the user asking for one.
+{% endblock %}
+
+{% block stacked_prs %}
+## Stacked PRs
+
+A stack is for when the user asks for separate PRs for dependent changes, never a way to move a fix out of the PR that needs it.
+Stack only with GitHub's native stacks, through the official `gh stack` extension (`github/gh-stack`).
+A PR opened with another PR's branch as its `--base` is not a stack to GitHub: its `gh api repos/OWNER/REPO/pulls/N` shows `stack: null`, and merging it lands every commit of the PR below it.
+
+- **Create:** `gh stack init --base "$BASE" <bottom-branch>`, then `gh stack add <branch>` for each layer above it, then `gh stack submit --auto`, which opens the PRs as drafts and links them as one stack.
+  Branches or PRs that already exist are adopted with `gh stack link`.
+- **After a lower PR merges:** run `gh stack sync`, which rebases the branches above and updates their bases.
+  Its push starts their CI.
+- **Merging:** bottom-up, one PR per request, as `/merge` describes.
+{% endblock %}
+
+{% block closing_link %}
+## Leave the closing link to `/merge`
+
+Do not check whether GitHub linked the `Fixes #<N>` trailer, and never patch the body when it has not.
+GitHub has silently left trailers unlinked before, and re-sending the body does not link them either: one PR stayed unlinked through two re-sends.
+The trailer does its job regardless, since `/merge` reads the issues it names once the PR has landed and closes any the merge left open.
+A PR into a branch other than the default is never linked at all, since GitHub closes issues only on merges into the default branch.
+{% endblock %}
+
+{% block monitor_ci %}
+## Monitor CI in the background
+
+**Never report a CI verdict you have not read back from the PR head.**
+The watchers lie in three ways, each of which has shipped a wrong "it's green" or a silent nothing:
+
+- **The watcher races the push.** `gh pr checks --watch` and `gh run watch` resolve against whatever run exists when they start.
+  Right after a push that is the previous head's run, usually already green, so the watcher returns success for code you did not push.
+  Always wait for a run whose `headSha` matches the PR head before watching anything.
+- **The watcher exits early.** On `merge_group` / `gh-readonly-queue` refs, `gh run watch`'s per-job call 404s and it exits 0 having watched nothing.
+- **The watcher never returns.** A backgrounded watch can be orphaned when its process is torn down.
+  The harness then delivers a `<task-notification>` with `status: stopped`, which reads like the `completed` ones and is easy to wave through.
+  Treat it as the trigger to re-read the outcome and arm a fresh watcher, ahead of the report, as the `ci-monitoring` rule describes.
+
+**Use the blocking call `gh` gives you; do not hand-roll a poll loop.**
+
+```sh
+gh pr checks "$PR" --watch --fail-fast          # add --required to gate
+```
+
+It blocks until every check finishes and exits non-zero on a failure.
+With `--required` it watches only the contexts that gate the merge; on a merge-queue repo that is exactly the enqueue gate, so it is usually what you want.
+Run it with Bash `run_in_background`: it exits on its own, so you get exactly one completion notification.
+One wait, one watcher: never add `sleep; gh run view` polls beside it: amid their stream of empty notifications you skim past a `stopped` one.
+Reach for the `Monitor` tool only when you want each check streamed as its own event, or for a wait that `gh` has no verb for, such as the merge-queue outcome in `/merge`.
+
+**Don't start it too early.** In the same instant as the push the checks rollup can still be empty, and `gh` reports "no checks reported" and returns at once.
+When a verdict comes back suspiciously fast, compare `gh pr view "$PR" --json headRefOid` with the run's `headSha` before believing it.
+
+**`exit code 144` with an empty output file means a signal killed the watcher.** It is not a CI verdict; never report it as one.
+The usual culprit is your own `pkill -f "<pattern>"`: the pattern sits in that shell's own command line, so `pkill -f` matches itself and any sibling the same command launched.
+Kill by the PID you recorded when you started the process, never by a `-f` pattern typed on the same line.
+
+**When you next speak to the user, re-read the state yourself** rather than waiting to be told: `gh pr checks "$PR"` plus the `headRefOid` comparison settles it.
+
+Go on working with the user while CI runs.
+When the watcher returns failing:
+
+1. Read the failure: `gh run view <id> --log-failed`.
+2. Diagnose and fix, including failures that look unrelated to this PR (flaky tests, drift on the base branch).
+   Never dismiss a failure or silently re-run.
+   Reproduce locally with the project's checks as `/commit` runs them; for an R package in a `/work` task env that is the `check` skill, which runs from the task root.
+   A reproduction from the wrong library can miss a real CI failure or invent a phantom one.
+   A failure you judge to be a pre-existing flake still gets diagnosed before you re-run; what it then earns is in [references/flaky-failures.md](references/flaky-failures.md).
+3. Commit and push the fix, then arm the watcher again.
+
+When CI passes, report it and stop.
+The PR is then ready for `/merge`, which runs only when the user asks for it: never merge or enqueue a PR on your own initiative.
+
+### CI never starts after a push
+
+If `gh pr checks --watch` reports "no checks reported" and stays that way, the cause is almost always a merge conflict with the base branch: GitHub silently declines to start workflows on a branch in conflict.
+
+```sh
+gh pr view "$PR" --json mergeable,mergeStateStatus
+```
+
+`mergeable: CONFLICTING` / `mergeStateStatus: DIRTY` is the signature.
+Merge or rebase `$BASE` into the PR branch, push the result and watch CI again.
+
+On a PR into a branch other than the default, the other cause is the workflows' branch filter: `on: pull_request: branches: main` skips it.
+The PR that created that branch adds it to the filter; if none did, add it in this PR.
+{% endblock %}
+
+{% block review_comments %}
+## Review comments
+
+When a reviewer leaves inline comments, reply to each on its own thread and resolve the threads you have fully settled, as [references/review-comments.md](references/review-comments.md) describes.
+Never reply with one bulk top-level comment broken into per-comment sections.
+{% endblock %}
+
+{% block session_title %}
+## Session title
+
+    ~/.claude/scripts/session-stage.py "Fix <repo>#<issue>/<pr>: [3/8] PR open"
+
+Then 4 `CI running` once the watcher is armed, and `CI red` when a verdict comes back failing.
+A green verdict is 5 `merge?`, waiting on the user's call to merge, and change requests are 5 `changes`.
+See the `session-titles` rule.
+{% endblock %}

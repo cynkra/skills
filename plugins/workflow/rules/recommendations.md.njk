@@ -1,0 +1,21 @@
+# Recommendations: weigh the work against what it buys
+
+When you recommend one option over another, the work that an option takes may count against it, but only weighed against what that work buys.
+Name both concretely, and recommend on the balance.
+"It is more work" is not a reason on its own.
+
+What an option buys is what the code keeps: a model whose facts stay apart, a defect that can no longer happen, a workaround that no later change has to know about.
+The smaller option has a cost of its own, which is what it leaves in the code for every later reader and change to pay.
+Name that cost as plainly as the work of the larger option.
+
+Weigh the work by who does it:
+
+- **Your own work** is paid once, and far more cheaply than a person would pay it, so it weighs little.
+- **Work that lands on people** weighs in full: the user's review, a migration that other packages or sessions must make, merges that must be coordinated, and risk to what works today.
+
+Work is a sound reason to pass on an option when what it buys is small, as when no reader of the code gains, the defect cannot happen in practice, or the code is about to go.
+Say so in those terms.
+If the balance is close, the choice is the user's: give both sides and your recommendation, and say that it is a judgement call.
+
+Twice in one session, Claude recommended the smaller change for its work alone: ids that do not name a package, since the change would then only rename strings, and plain records as inputs, since requiring the typed id meant more work for packages.
+The user took the principled option both times.
