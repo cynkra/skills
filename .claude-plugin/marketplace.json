@@ -9,14 +9,14 @@
   },
   "plugins": [
     {
-      "name": "workflow",
-      "source": "./plugins/workflow",
+      "name": "wf",
+      "source": "./plugins/wf",
       "description": "Generic git/GitHub workflow and writing: commit, pr, merge, fix, review, report, audit, writing",
       "license": "MIT"
     },
     {
-      "name": "r-pkg",
-      "source": "./plugins/r-pkg",
+      "name": "r",
+      "source": "./plugins/r",
       "description": "R package work: CRAN release, roxygen and R style",
       "license": "MIT"
     }

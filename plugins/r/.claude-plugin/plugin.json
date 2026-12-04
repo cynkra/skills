@@ -1,5 +1,5 @@
 {
-  "name": "r-pkg",
+  "name": "r",
   "description": "R package work: CRAN release, roxygen and R style",
   "author": {
     "name": "Nicolas Bennett"

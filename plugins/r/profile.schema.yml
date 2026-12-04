@@ -8,7 +8,7 @@
 # workflow is the reference for the text, and its extras are switched on
 # here (integration_branches, design_pages, install_after_merge, glossary).
 #
-# The canonical copy is plugins/workflow/profile.schema.yml; every other
+# The canonical copy is plugins/wf/profile.schema.yml; every other
 # plugin with templated skills carries an identical copy.
 
 repos:
@@ -49,7 +49,7 @@ language:
   type: enum
   values: [r, other]
   default: other
-  description: The packages' language where skills differ by it; r means R packages built and checked with the r-pkg plugin.
+  description: The packages' language where skills differ by it; r means R packages built and checked with the `r` plugin.
 
 formatting_gate:
   type: enum

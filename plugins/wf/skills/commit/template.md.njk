@@ -17,7 +17,7 @@ Pushing burns CI minutes; `/pr` pushes once the change has converged.
 
 Run the checks below before committing, and stop on a failure: surface it to the user and do not commit through it.
 {% if project.language == "r" %}
-For a change to an R package in a `/work` task env, run the `check` skill (r-pkg plugin) on that package.
+For a change to an R package in a `/work` task env, run the `check` skill (`r` plugin) on that package.
 {% else %}
 Look for the repo's own gate (a `Makefile` target, a pre-commit config, a formatter or linter config) and run it when it is cheap; with none, commit.
 {% endif %}

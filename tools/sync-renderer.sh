@@ -1,13 +1,13 @@
 #!/bin/sh
 # Copies the skill renderer and the text helpers (case-audit.py, join-lines.py)
-# from the workflow plugin, their canonical home, into every other plugin that
+# from the wf plugin, their canonical home, into every other plugin that
 # has a templated skill, so that each plugin carries
 # what its own skills need (an installed plugin cannot reach another's files).
 #   tools/sync-renderer.sh          copy
 #   tools/sync-renderer.sh --check  only report copies that differ; exit 1 if any
 set -eu
 cd "$(dirname "$0")/.."
-src=plugins/workflow
+src=plugins/wf
 files="scripts/render.mjs scripts/render-skill.sh scripts/case-audit.py scripts/join-lines.py profile.schema.yml package.json package-lock.json"
 status=0
 for p in plugins/*/; do
