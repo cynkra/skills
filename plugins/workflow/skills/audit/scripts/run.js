@@ -225,7 +225,7 @@ function issuePrompt(group) {
     "A rule's file, in place of an entry, says how to reason about a request; judge whether the issue asks for what it advises against.",
     '',
     `1. ${judging('the request').join('\n')}`,
-    `2. Read the issue with its comments, as \`gh issue view ${a.issue} --repo ${a.repo} --comments\`, and the code that it names, in the repo's checkout at ${a.tree}.`,
+    `2. Read the issue with its comments, as \`gh issue view ${a.issue} --repo ${a.repo} --json title,body,comments\`, and the code that it names, in the repo's checkout at ${a.tree}.`,
     '   Read that code at the default branch, as `git -C <checkout> show origin/HEAD:<path>`: the checkout may hold another branch.',
     '3. Report only clear violations: what the issue asks for is the habit, by the entry and its question, not merely close to it.',
     '   For example, an issue that asks for a helper that only its test needs is `test-only`, and one that asks a base package to serve one consumer is `boundary`.',
