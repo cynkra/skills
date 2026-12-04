@@ -1,5 +1,5 @@
 {
-  "name": "workflow",
+  "name": "wf",
   "description": "Generic git/GitHub workflow and writing: commit, pr, merge, fix, review, report, audit, writing",
   "author": {
     "name": "Nicolas Bennett"

@@ -6,7 +6,7 @@
 // not run. It renders each plugin's rules (plugins/*/rules/) the same way, as
 // its hooks do (SessionStart for the rules without paths, PostToolUse for
 // those with paths, on a file each glob matches), and each project's own
-// rules (rules/ in its settings) as the workflow plugin's hooks do with
+// rules (rules/ in its settings) as the wf plugin's hooks do with
 // --project, and fails on a part at or
 // above the hook's cap, more parts than hooks.json has entries, a leftover
 // tag or a profile problem.
@@ -53,9 +53,9 @@ for (const dir of [null, ...settings]) {
     if (problems.length) failed++;
   }
   // Each plugin's rules, and the project's (rules/ in its settings), which
-  // the workflow plugin loads with --project.
+  // the wf plugin loads with --project.
   const sources = rulePlugins.map((plugin) => ({ plugin, flags: [], rulesDir: path.join(root, "plugins", plugin, "rules"), name: plugin }))
-    .concat(dir && fs.existsSync(path.join(dir, "rules")) ? [{ plugin: "workflow", flags: ["--project"], rulesDir: path.join(dir, "rules"), name: "project" }] : []);
+    .concat(dir && fs.existsSync(path.join(dir, "rules")) ? [{ plugin: "wf", flags: ["--project"], rulesDir: path.join(dir, "rules"), name: "project" }] : []);
   for (const { plugin, flags, rulesDir, name } of sources) {
     const project = flags.length > 0;
     const render = path.join(root, "plugins", plugin, "scripts", "render.mjs");

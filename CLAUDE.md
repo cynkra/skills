@@ -37,7 +37,7 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
 1. **Values, from the project profile** `.claude/skill-config/project.yml`,
    which the template reads as `project.*`: strings, lists, enums and
    switches, such as the repos' owners, the formatting gate or whether
-   issues build on design pages. `profile.schema.yml` (in `plugins/workflow`,
+   issues build on design pages. `profile.schema.yml` (in `plugins/wf`,
    copied into every templated plugin) defines every key with its type,
    default and description; defaults describe a single-repo project. A
    difference between projects becomes a key when it is a value; a new key
@@ -74,7 +74,7 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   to read in full (Claude Code hands over only about 30 KB of injected
   output). nunjucks and yaml are in each plugin's `package.json` with a lockfile,
   which Claude Code installs with the plugin.
-- **One renderer, copied.** The canonical copy is in `plugins/workflow`;
+- **One renderer, copied.** The canonical copy is in `plugins/wf`;
   every other plugin with a templated skill carries an identical copy,
   since an installed plugin cannot reach another's files. After changing
   it or the schema, run `tools/sync-renderer.sh`; `tools/sync-renderer.sh --check` reports
@@ -91,7 +91,7 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
 ## Rules
 
 - A Claude Code plugin cannot ship `.claude/rules/` files, so the
-  `workflow` plugin's rules load through its SessionStart hook
+  `wf` plugin's rules load through its SessionStart hook
   (`hooks/hooks.json`, matcher `startup|clear|compact`: not `resume`, where
   the earlier copy is still in the conversation). The hook runs
   `render.mjs --rules <n>`, which renders `rules/*.md.njk` with the profile
@@ -104,10 +104,10 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   tool's file once per session (a marker per rule in
   `$TMPDIR/claude-path-rules/<session>/`); a SessionStart hook on
   `clear|compact` runs `--path-rules-reset`, so they load again after the
-  context lost them. `r-pkg` carries its R rules this way.
+  context lost them. `r` carries its R rules this way.
 - The same modes with `--project` take the project's own rules from
   `rules/` in its settings directory (`*.md` verbatim, `*.md.njk`
-  rendered), labelled "Project rule"; the `workflow` plugin's hooks run
+  rendered), labelled "Project rule"; the `wf` plugin's hooks run
   them, with markers of their own. Claude Code reads `.claude/rules` only
   where a session starts, and the settings directory is found from below.
 - A rule belongs here when it must hold outside any skill (a skill counts
@@ -119,8 +119,8 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
 - A rule that names a command never to run is better as a PreToolUse
   hook that denies it: the model can overlook a rule, not a deny. The deny
   reason names what to do instead, since the model reads it and acts on
-  it. `scripts/bash-guard.py` (workflow) and `scripts/rd-guard.py`
-  (r-pkg) are the examples; both strip quoted text and heredocs first, so
+  it. `scripts/bash-guard.py` (wf) and `scripts/rd-guard.py`
+  (r) are the examples; both strip quoted text and heredocs first, so
   a command that only mentions the pattern passes, and fail open.
 - `scripts/gh-prose-check.py` judges text for `gh` against the `writing`
   skill's catalogue in the same plugin; the judge is `$GH_PROSE_CLAUDE`

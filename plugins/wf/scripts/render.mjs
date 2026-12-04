@@ -45,7 +45,7 @@
 // It never exits with an error, since a failing injection aborts the whole
 // skill: on any problem it prints the defaults, with a note that says why.
 //
-// The canonical copy is plugins/workflow/scripts/render.mjs; every other
+// The canonical copy is plugins/wf/scripts/render.mjs; every other
 // plugin carries an identical copy (tools/sync-renderer.sh).
 
 import fs from "node:fs";

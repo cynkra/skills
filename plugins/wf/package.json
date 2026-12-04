@@ -1,5 +1,5 @@
 {
-  "name": "workflow-plugin",
+  "name": "wf-plugin",
   "private": true,
   "description": "Runtime dependencies of the skill renderer: nunjucks for templates, yaml for the project profile",
   "type": "module",
