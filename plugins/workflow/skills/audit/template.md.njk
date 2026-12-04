@@ -200,25 +200,18 @@ With no command, or with an ID that no habit has, print the table and ask.
 
 `issue <n> <repo> <checkout>` audits issue `<n>` of `<repo>` (`owner/name`), whose main checkout is `<checkout>`.
 `change <diff> <tree> <repo>` audits a change: `<diff>` is a file with its diff against its base, and `<tree>` the code at its head.
-One subtask reads the issue or the change for each group of habits below, with fresh context and without a stake in a plan.
+One subtask reads the issue or the change for each group of habits, with fresh context and without a stake in a plan.
 
-| Group | Habits |
-|---|---|
-| shape | `layer` to `naming` in the index |
-| cost | `cost` |
-| errors | `carry-on` to `records` |
-| tests | `test-only` and `upstream` |
-| project | every habit of the project's own |
-| request | the `premises` and `recommendations` rules, for an issue only |
-
-An issue's audit leaves out the habits that say little about a request: `cost` and `upstream`.
+Each general habit's group is the Group column of its row in the index, and the habits of an issue's audit are those whose Issue column says yes.
+Every habit of the project's own goes in a group of its own, `project`.
+An issue's audit adds a group `request`, with the `premises` and `recommendations` rules.
 A project's entry for a general habit goes with that habit, after the general entry.
 The rules' files are `{{ skill_dir }}/../../rules/premises.md.njk` and `recommendations.md.njk` beside it.
 A group with no habit in it gets no subtask.
 
-Call the Workflow tool with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path, and these `args`: `mode`, `issue` or `change`; `groups`, as `[{ name, habits: [{ id, entries: [<absolute paths>] }] }]`; `repo`; `tree`, the checkout or the head; `issue`, the number, or `diff`, the diff's absolute path; and `notes` as in [Run](#run), if the project gives any.
+Call the Workflow tool with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path, and these `args`: `mode`, `issue` or `change`; `groups`, as `[{ name, habits: [{ id, entries: [<absolute paths>] }] }]`; `repo`; `tree`, the checkout or the head; `issue`, the number, or `diff`, the diff's absolute path; `scratch`, an empty directory in the caller's scratch space, for the files a subtask writes; and `notes` as in [Run](#run), if the project gives any.
 This instruction, and the skill that called it, are the user's opt-in to the tool.
-The run takes minutes: wait for its notice in the same turn.
+The run takes a minute or a few, and its notice starts a turn of its own: take nothing further of the calling skill's steps before it, and carry on with them once it comes.
 
 Then report the findings to the caller, by group: the habit, the site (a file and lines, or the issue's sentence), what falls into the habit, and the replacement, or what the issue would ask instead; for a change, the evidence too.
 Name each group whose subtask returned nothing.
@@ -271,8 +264,7 @@ Propose it to the user, who makes the call.
   Under the heading, a "Known as" line names the established concept, as above.
   It gives what the assistant does, what the user wants instead, why it fails, its examples, what is not the habit and the question that decides a candidate, as the existing files do.
   If a finding may have no input that the code gets wrong, the entry also says how a candidate is verified.
-  A new habit also gets a row in the index, `habits.md`, at the end of its group in [An issue or a change](#an-issue-or-a-change): its ID, its name, what the assistant does in a line, and the concept it is known as, in a few words.
-  If it says little about a request, add it to what an issue's audit leaves out there.
+  A new habit also gets a row in the index, `habits.md`, after the rows of its group: its ID, its name, what the assistant does in a line, the concept it is known as, in a few words, its group, and whether it bears on an issue's request.
 - **The user's call.** Draft the entry or the example in the reply, rendered, and add it only once the user says yes.
 - **Where the files live.** The general catalogue is part of this skill, in `references/` of its source repo; a project's additions are in its settings directory.
   An installed copy of either, such as a plugin cache or a copy that a workspace provisions, is replaced on its next update, so never edit it there.

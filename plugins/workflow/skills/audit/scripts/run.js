@@ -30,6 +30,7 @@ export const meta = {
 //   tree      the absolute path of the code: the change's head, or the checkout that an issue is read in
 //   diff      a change only: the absolute path of its diff against its base
 //   issue     an issue only: its number
+//   scratch   the absolute path of a directory that the subtasks may write to
 //   notes     optional, as above
 
 const SITE = {
@@ -143,8 +144,8 @@ function judging(what) {
   ]
 }
 
-function entries(group) {
-  return group.habits.flatMap(h => [`   - \`${h.id}\`: ${h.entries.join(', then ')}`])
+function entryLines(group) {
+  return group.habits.map(h => `   - \`${h.id}\`: ${h.entries.join(', then ')}`)
 }
 
 function readPrompt(part, p, k) {
@@ -198,7 +199,7 @@ function mergePrompt(findings) {
 function changePrompt(group) {
   return [
     `Audit a change to the repo ${a.repo} for a group of habits, ${group.name}, whose entries are these files, a project's addition after the general entry:`,
-    ...entries(group),
+    ...entryLines(group),
     'Other subtasks audit the change for the other groups.',
     '',
     `1. ${judging('the change').join('\n')}`,
@@ -210,7 +211,8 @@ function changePrompt(group) {
     '',
     ...notes,
     '',
-    `Change no file under ${a.tree}, install nothing and write no file.`,
+    `Change no file under ${a.tree}, and install nothing.`,
+    `Write any file that you need to ${a.scratch}/${group.name}.`,
     'A finding is one instance of a habit, named by its ID. Give its sites as files and lines in the code at the head, and each of its fields in a sentence or two.',
     'Report no finding that you have not verified. Report none at all if the change holds no instance.',
   ].join('\n')
@@ -219,7 +221,7 @@ function changePrompt(group) {
 function issuePrompt(group) {
   return [
     `Audit issue #${a.issue} of the repo ${a.repo} before anyone plans its fix, for a group of habits, ${group.name}, whose entries are these files, a project's addition after the general entry:`,
-    ...entries(group),
+    ...entryLines(group),
     'Other subtasks audit the issue for the other groups.',
     'An entry describes code that an assistant writes; here, judge whether the issue asks for such code.',
     "A rule's file, in place of an entry, says how to reason about a request; judge whether the issue asks for what it advises against.",
@@ -233,13 +235,15 @@ function issuePrompt(group) {
     '',
     ...notes,
     '',
-    `Change no file under ${a.tree}, install nothing and write no file.`,
+    `Change no file under ${a.tree}, and install nothing.`,
+    `Write any file that you need to ${a.scratch}/${group.name}.`,
     'Report none at all if the issue asks for nothing that a habit describes.',
   ].join('\n')
 }
 
 async function groupRun(prompt, schema) {
   phase('Read')
+  a.groups = a.groups.filter(g => g.habits.length)
   log(`${a.groups.length} subtasks audit ${a.mode === 'issue' ? `issue #${a.issue}` : 'the change'} of ${a.repo}, one to a group`)
   const reads = await parallel(a.groups.map(g => () =>
     agent(prompt(g), { label: `${a.mode}: ${g.name}`, phase: 'Read', schema })))
