@@ -12,6 +12,8 @@
 
 - Before: "Should a grid keep an empty rail whose width or collapse a user changed?"
   After: "A user makes a rail wider. Later, its last panel leaves. Should the grid remember the rail's width?" (the writing rule, from a blockr session)
+- Before: "A word that the glossary or the code base uses for one of the project's concepts, in the name of something else, such as a helper named for the HTML element that it builds."
+  After: "A name that uses one of the project's terms for something other than what the term means." (the audit catalogue's `naming` habit, from a blockr session)
 
 **Not this habit.** A short relative clause whose verb follows within a few words.
 
