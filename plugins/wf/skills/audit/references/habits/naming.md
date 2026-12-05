@@ -21,6 +21,7 @@ And names are copied, since each new one follows those around it, so a poor one 
 - A name that, read where it is used, suggests something other than what the thing does, such as a conversion named like a lookup.
 - Two patterns of name for things of one kind, such as for the functions that convert, or one pattern for things of different kinds.
 - A name of a concept that the glossary names otherwise, as a field for what it calls a property.
+- A name that uses one of the project's terms for something other than what the term means.
 - A rename of the word for a concept that stops at identifiers and comments.
   The old word stays in the text that the code produces, such as an error message or the name of a trace span, and in the titles of tests.
   Nothing that reads that text depends on the old word.
