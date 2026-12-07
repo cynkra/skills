@@ -128,7 +128,8 @@ The audit in section 4 still needs the head on disk whenever the PR changes code
 
 You're looking for real issues, not style nits.
 
-**First, the audit.** Have subagents read the change against the habit catalogue, with fresh context and without a stake in the PR:
+**First, the audit.** Have subagents read the change against the habit catalogue, with fresh context and without a stake in the PR.
+The audit takes the PR by file: it reads the code and the tests, each habit in the part it applies to, comments included, and leaves the rest to you:
 
 ```sh
 gh pr diff {N} --repo {OWNER}/{REPO} > "$SCRATCH/pr{N}.diff"
@@ -140,14 +141,15 @@ gh pr diff {N} --repo {OWNER}/{REPO} > "$SCRATCH/pr{N}.diff"
 
 Each finding comes back with its habit, its file and lines, its evidence and its replacement.
 Weigh each one: a finding you agree with is a finding of the review, and one you leave needs a reason, given with the findings.
-A PR that changes no code, only docs, prose or metadata, skips the audit.
+The audit also lists the files it left out: docs, prose and metadata, which no code habit applies to.
+If the `writing` skill is installed, run `/writing check` on each of them that is prose, and on the comments the diff adds, gathered into one file in `$SCRATCH`; its findings are findings of the review too.
+A PR that changes no code gets only this check, and no audit.
 
 **Then what the catalogue does not hold.** Read the diff yourself for these:
 
 - **Asymmetries and edge cases**: does the code handle the inverse direction of what it does in one direction (lock → unlock as well as unlock → lock)?
 - **Untested code paths**: what flows does the diff enable that no test covers?
 - **Interactions between changes**: do the changes in this PR combine to enable a new flow that none of them individually anticipates?
-- **Overclaiming comments**: does an inline comment in the diff describe a guarantee the code doesn't actually provide?
 - **Out-of-scope adjacencies**: code not changed in the diff that is now inconsistent with the changes.
   Note these, but don't anchor them inline: they belong in the summary body.
 - **Test quality**: do the new tests actually exercise the failure mode the PR claims to fix? Are assertions direct or indirect?
