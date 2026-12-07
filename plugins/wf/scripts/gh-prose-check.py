@@ -58,6 +58,8 @@ GH_WRITE = re.compile(
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", re.S)
 FILE_FLAGS = ("--body-file", "--input", "-F", "--field", "-f", "--raw-field", "--notes-file")
 TEXT_FLAGS = ("--title", "-t", "--body", "-b", "--notes", "-n")
+# How the claude CLI words a missing or expired sign-in.
+SIGN_IN = re.compile(r"authenticat|not logged in|/login|invalid api key|401", re.I)
 
 
 def out(decision=None, reason=None, context=None):
@@ -180,7 +182,13 @@ If there are none, return an empty list.
             r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=150, cwd=empty)
         data = json.loads(r.stdout)
         if data.get("is_error"):
-            return [], f"the claude CLI failed: {data.get('result') or 'no reason given'}"
+            reason = data.get("result") or "no reason given"
+            if SIGN_IN.search(reason):
+                return [], (f"the claude CLI that the check starts is not signed in ({reason}). "
+                            "It has a sign-in of its own, which a session of the Claude desktop app does not pass on; "
+                            "sign it in once with `claude auth login` in a terminal, or set GH_PROSE_CLAUDE "
+                            "to a command that is signed in")
+            return [], f"the claude CLI failed: {reason}"
         verdict = data.get("structured_output") or data
         if isinstance(verdict.get("result"), str) and "findings" not in verdict:
             verdict = json.loads(verdict["result"])
