@@ -56,10 +56,7 @@ PR=$(basename "$PR_URL")
   One bullet each: what the issue says, what the PR does, and why.
 {% endif %}
   Leave the section out if there is none.
-- **Draft, always.** Marking it ready and merging it belong to `/merge`.
-{% if project.integration_branches %}
-  The PR of a rewrite's issue, one built on a rewrite's integration branch, is the exception to "draft, always": `{{ project.integration_branches.guide }}` says when to mark it ready and what comes next.
-{% endif %}
+- **Draft, always.** The PR is marked ready only once it is reviewed and the user has settled its departures, as `/fix` describes; merging it belongs to `/merge`.
 
 ### Keep the body lean
 
@@ -156,7 +153,7 @@ When the watcher returns failing:
 3. Commit and push the fix, then arm the watcher again.
 
 When CI passes, report it and stop.
-The PR is then ready for `/merge`, which runs only when the user asks for it: never merge or enqueue a PR on your own initiative.
+The PR then goes through its review and its departures, as `/fix` describes, before it is marked ready; `/merge` runs only when the user asks for it: never merge or enqueue a PR on your own initiative.
 
 ### CI never starts after a push
 
@@ -186,6 +183,6 @@ Never reply with one bulk top-level comment broken into per-comment sections.
     ~/.claude/scripts/session-stage.py "Fix <repo>#<issue>/<pr>: [3/8] PR open"
 
 Then 4 `CI running` once the watcher is armed, and `CI red` when a verdict comes back failing.
-A green verdict is 5 `merge?`, waiting on the user's call to merge, and change requests are 5 `changes`.
+A green verdict on a PR marked ready is 5 `merge?`, waiting on the user's call to merge, and change requests are 5 `changes`.
 See the `session-titles` rule.
 {% endblock %}
