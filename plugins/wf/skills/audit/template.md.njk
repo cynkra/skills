@@ -93,6 +93,7 @@ With no command, or with an ID that no habit has, print the table and ask.
    It groups the rest into parts of at most 200 KB, keeping a directory whole if it fits, and prints a summary of the parts.
    A habit that lives in tests, as `upstream` does, takes the tests and their helpers instead.
    Name the directories that hold them, and pass `--tests`, which keeps those files alone.
+   A habit whose Applies column names `comments` reads the comments in the source and in the tests: run the script once without `--tests` and once with it, and join the two lists of parts.
    A habit that lives in files other than code, such as stylesheets, names their extensions with `--ext`, as `--ext css --ext scss`, which replaces the default list.
 4. **Filed issues.**
    List the repo's open issues with the label `audit`, so that the subtasks leave out what those issues report:
@@ -209,12 +210,24 @@ A project's entry for a general habit goes with that habit, after the general en
 The rules' files are `{{ skill_dir }}/../../rules/premises.md.njk` and `recommendations.md.njk` beside it.
 A group with no habit in it gets no subtask.
 
-Call the Workflow tool with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path, and these `args`: `mode`, `issue` or `change`; `groups`, as `[{ name, habits: [{ id, entries: [<absolute paths>] }] }]`; `repo`; `tree`, the checkout or the head; `issue`, the number, or `diff`, the diff's absolute path; `scratch`, an empty directory in the caller's scratch space, for the files a subtask writes; and `notes` as in [Run](#run), if the project gives any.
+A change is audited by file: the audit reads its code and tests, and leaves its docs, prose and metadata to the `writing` skill.
+Split the diff first:
+
+```sh
+python3 {{ skill_dir }}/scripts/split-diff.py <diff> <scratch>/code.diff
+```
+
+The script writes the diff of the code files to `code.diff`, and prints the paths of the other files.
+If it writes no code file, run no subtask, and tell the caller that the change holds no code.
+Each habit of a change's audit also takes its Applies column as `applies`, so that its subtask judges it only in the code, the tests or the comments that the column names; a habit of the project's own takes the column of its row in the project's index, and `code` if the row has none.
+
+Call the Workflow tool with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path, and these `args`: `mode`, `issue` or `change`; `groups`, as `[{ name, habits: [{ id, applies, entries: [<absolute paths>] }] }]`; `repo`; `tree`, the checkout or the head; `issue`, the number, or `diff`, the absolute path of `code.diff`; `scratch`, an empty directory in the caller's scratch space, for the files a subtask writes; and `notes` as in [Run](#run), if the project gives any.
 This instruction, and the skill that called it, are the user's opt-in to the tool.
 The run takes a minute or a few, and its notice starts a turn of its own: take nothing further of the calling skill's steps before it, and carry on with them once it comes.
 
 Then report the findings to the caller, by group: the habit, the site (a file and lines, or the issue's sentence), what falls into the habit, and the replacement, or what the issue would ask instead; for a change, the evidence too.
 Name each group whose subtask returned nothing.
+For a change, also list the files that the split left out, so that the caller checks them with `/writing check`.
 Filing them is not this skill's step: the skill that called it acts on them.
 {% endblock %}
 
@@ -264,7 +277,7 @@ The catalogue covers most of what sessions show by now, so most look-backs find 
   Under the heading, a "Known as" line names the established concept, as above.
   It gives what the assistant does, what the user wants instead, why it fails, its examples, what is not the habit and the question that decides a candidate, as the existing files do.
   If a finding may have no input that the code gets wrong, the entry also says how a candidate is verified.
-  A new habit also gets a row in the index, `habits.md`, after the rows of its group: its ID, its name, what the assistant does in a line, the concept it is known as, in a few words, its group, and whether it bears on an issue's request.
+  A new habit also gets a row in the index, `habits.md`, after the rows of its group: its ID, its name, what the assistant does in a line, the concept it is known as, in a few words, its group, whether it bears on an issue's request, and what it applies to: code, tests, comments, or more than one of them.
 - **The user's call.** Draft the entry and its row in the reply, rendered, and add them only once the user says yes.
 - **Where the files live.** The general catalogue is part of this skill, in `references/` of its source repo; a project's additions are in its settings directory.
   An installed copy of either, such as a plugin cache or a copy that a workspace provisions, is replaced on its next update, so never edit it there.

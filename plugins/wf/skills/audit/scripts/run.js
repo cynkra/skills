@@ -25,10 +25,11 @@ export const meta = {
 //             such as how to run the code, where other repos of the code base sit, or where its glossary is
 //
 // The args of a change or an issue, as the skill's section on them describes:
-//   groups    [{ name, habits: [{ id, entries: [absolute paths] }] }], one subtask to a group
+//   groups    [{ name, habits: [{ id, applies, entries: [absolute paths] }] }], one subtask to a group;
+//             applies is the habit's Applies column, as 'code, tests', and a change only
 //   repo      the repo, as 'owner/pkg'
 //   tree      the absolute path of the code: the change's head, or the checkout that an issue is read in
-//   diff      a change only: the absolute path of its diff against its base
+//   diff      a change only: the absolute path of the diff of its code files against its base, as split-diff.py writes it
 //   issue     an issue only: its number
 //   scratch   the absolute path of a directory that the subtasks may write to
 //   notes     optional, as above
@@ -145,7 +146,7 @@ function judging(what) {
 }
 
 function entryLines(group) {
-  return group.habits.map(h => `   - \`${h.id}\`: ${h.entries.join(', then ')}`)
+  return group.habits.map(h => `   - \`${h.id}\`${h.applies ? `, judged in ${h.applies}` : ''}: ${h.entries.join(', then ')}`)
 }
 
 function readPrompt(part, p, k) {
@@ -205,6 +206,9 @@ function changePrompt(group) {
     `1. ${judging('the change').join('\n')}`,
     `2. Read the diff at ${a.diff} in full. The code at the change's head is at ${a.tree}.`,
     '   Judge only what the diff adds or changes, and read the code around it, tests included, to follow calls and callers.',
+    '   Judge each habit only in the parts of the change that the list above names for it:',
+    '   code is the code that production runs; tests are the tests and their helpers, such as files under tests/ or named *.test.ts or test_*.py; comments are the comments in either.',
+    '   A habit judged in code alone takes no finding from a test, and one judged in comments alone none from the code around them.',
     '3. Verify each candidate. Read the code and every caller, and construct one input that someone could give it, with the wrong outcome that it gets.',
     '   Run it where that is cheap. A candidate with no such input is no finding, unless the entry says how to verify a candidate otherwise. Then give the evidence that it asks for.',
     '4. Name the replacement, as the entry describes.',
