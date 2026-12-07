@@ -170,14 +170,32 @@ def audit(lines, bodies, code):
     return out
 
 
-hits = 0
+# Markdown and its templates may open on YAML frontmatter, whose keys open on
+# a lower-case word: it is metadata, not prose.
+FRONTMATTER = (".md", ".md.njk", ".Rmd", ".qmd")
+
+
+def without_frontmatter(path, lines):
+    if not path.endswith(FRONTMATTER) or lines[:1] != ["---"]:
+        return lines
+    end = next((i for i, l in enumerate(lines[1:], 1) if l == "---"), 0)
+    return [""] * (end + 1) + lines[end + 1:]
+
+
+hits, unread = 0, 0
 for path in sys.argv[1:]:
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeDecodeError) as e:
+        unread += 1
+        print(f"{path}: not read: {e}", file=sys.stderr)
+        continue
     syntax = syntax_of(path, lines)
-    bodies = lines if syntax is None else comments(lines, syntax)
+    bodies = without_frontmatter(path, lines) if syntax is None else comments(lines, syntax)
     for n, kind, text in audit(lines, bodies, syntax is not None):
         hits += 1
         print(f"{path}:{n}: [{kind}] {text[:110]}")
 print(f"\n{hits} candidate(s)" if hits else "\nclean")
-sys.exit(1 if hits else 0)
+# 1 means candidates; 2 that a file could not be read, so the result is partial.
+sys.exit(2 if unread else 1 if hits else 0)

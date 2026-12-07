@@ -2,8 +2,8 @@
 # Names the repo that this skill's plugin was installed from, and the clone
 # that the skill works in.
 # Usage: source.sh <skill-dir>
-# Prints `repo: <owner/name or url>` (or `repo: unknown`) and
-# `clone: <path> (present|absent)`. A skill linked in from a clone, or a
+# Prints `repo: <owner/name or url>` and, when the repo is known,
+# `clone: <path> (present|absent)`; otherwise only `repo: unknown`. A skill linked in from a clone, or a
 # marketplace added from a folder, works in that folder. Any other install
 # works in the clone that the profile's contribute.clone names, by default
 # ~/.cache/claude-skills/<repo>, which the skill makes on first use and keeps.
@@ -14,7 +14,8 @@ home=$(cd "$HOME" && pwd -P)
 plugins="$home/.claude/plugins"
 
 norm() {
-  # Reduces a GitHub URL, SSH or HTTPS, to owner/name; any other URL stays as is.
+  # Reduces a GitHub URL, SSH or HTTPS, to owner/name; any other URL only loses
+  # a trailing .git or slash.
   printf '%s\n' "$1" | sed -E 's#^(git@github\.com:|ssh://git@github\.com/|https?://github\.com/)##; s#\.git$##; s#/$##'
 }
 remote() {

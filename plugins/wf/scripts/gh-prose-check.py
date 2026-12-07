@@ -30,8 +30,9 @@ Run by hand as `gh-prose-check.py --diff <repo> <base> [<message file>]`,
 it checks a change to a repo instead. It reads the lines that the working
 tree adds since its merge base with <base>, committed or not, and the
 commit message if one is given. The case check reads only the comments of
-a code file and skips frontmatter. The hard-wrap check does not run, since
-source files keep one sentence per line. With findings it prints them and
+a code file, skips the frontmatter of a Markdown file, and reads no symlink.
+The hard-wrap check does not run, since source files keep one sentence per
+line. With findings it prints them and
 exits 1; without, it prints "clean" and exits 0; if it cannot run, it says
 why and exits 2."""
 
@@ -196,14 +197,6 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=True).stdout
 
 
-def frontmatter_end(path):
-    """The last line of a file's YAML frontmatter, 0 if it has none."""
-    lines = read_file(path).splitlines()
-    if lines[:1] != ["---"]:
-        return 0
-    return next((i + 1 for i, l in enumerate(lines[1:], 1) if l == "---"), 0)
-
-
 def added_lines(repo, base):
     """The lines that the working tree adds since its merge base with base, by
     file, as (line number, text) pairs."""
@@ -218,6 +211,8 @@ def added_lines(repo, base):
             added.setdefault(path, []).append((n, line[1:]))
             n += 1
     for path in git(repo, "ls-files", "--others", "--exclude-standard").splitlines():
+        if os.path.islink(os.path.join(repo, path)):
+            continue
         try:
             text = read_file(os.path.join(repo, path))
         except UnicodeDecodeError:
@@ -248,19 +243,25 @@ def check_diff(repo, base, message_file=None):
     with tempfile.TemporaryDirectory() as tmp:
         # The case check reads each file where it is, so that it keeps its type and
         # the lines around the change, and reports only the lines the change adds.
-        # It leaves out frontmatter, whose keys open on a lower-case word.
+        # It reads regular files only: a symlink in the change could point it at
+        # any file on the machine, and it prints the lines it flags.
         targets = {}
         for p, lines in added.items():
-            end = frontmatter_end(os.path.join(repo, p))
-            targets[os.path.join(repo, p)] = (p, {n for n, _ in lines if n > end})
+            full = os.path.join(repo, p)
+            if os.path.isfile(full) and not os.path.islink(full):
+                targets[full] = (p, {n for n, _ in lines})
         if message.strip():
             copy = os.path.join(tmp, "commit-message")
             with open(copy, "w") as f:
                 f.write(message)
             targets[copy] = ("commit message", None)
-        r = subprocess.run(["python3", CASE_AUDIT, *targets], capture_output=True, text=True, timeout=60)
-        if r.returncode > 1:
-            print(f"The case check failed: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.returncode}.")
+        # Nor does it get the credentials that the judge needs.
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("ANTHROPIC_", "CLAUDE_CODE_OAUTH", "ACTIONS_ID_TOKEN"))}
+        r = subprocess.run(["python3", CASE_AUDIT, *targets], capture_output=True, text=True, timeout=60, env=env)
+        last = r.stdout.strip().splitlines()[-1:] if r.stdout.strip() else []
+        if r.returncode > 1 or not last or not re.fullmatch(r"clean|\d+ candidate\(s\)", last[0]):
+            print(f"The case check failed: {r.stderr.strip() or 'exit ' + str(r.returncode)}")
             return 2
         for hit in r.stdout.splitlines():
             m = re.match(r"(.*):(\d+): \[([^\]]+)\] (.*)", hit)
