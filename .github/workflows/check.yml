@@ -1,0 +1,34 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  plugins:
+    name: Templates, renderer, validation and install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.337
+      - name: Install the renderer's packages
+        run: for p in plugins/*/; do (cd "$p" && npm ci --silent); done
+      - name: Render every templated skill and the rules
+        run: node tools/check-templates.mjs
+      - name: Compare the renderer's copies
+        run: tools/sync-renderer.sh --check
+      - name: Validate the marketplace and each plugin
+        run: tools/validate.sh
+      - name: Install the plugins and run their skills and hooks
+        run: tools/install-check.sh
+

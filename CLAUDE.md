@@ -85,6 +85,12 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   override that is not applied, an unknown block, a leftover tag, or a
   skill above the limit. It renders the rules as the hooks do, too, and
   fails on a part at the cap or a part without a hook entry.
+- **CI** (`.github/workflows/check.yml`) runs these checks on every PR and
+  push to main, with `tools/validate.sh` (`claude plugin validate`, failing
+  on any warning but the missing version), and `tools/install-check.sh`:
+  it installs each plugin from the checkout into a throwaway HOME and runs
+  every skill's `!` injection and every SessionStart hook on the installed
+  copy, failing on one that errs or reports a problem.
 - When most of a skill would be overrides, it is a project skill, not a
   shared one.
 
