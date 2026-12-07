@@ -91,6 +91,15 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   it installs each plugin from the checkout into a throwaway HOME and runs
   every skill's `!` injection and every SessionStart hook on the installed
   copy, failing on one that errs or reports a problem.
+- **The prose check in CI** (`.github/workflows/prose.yml`) runs
+  `gh-prose-check.py --diff` on each PR from this repo. It runs on
+  `pull_request_target`, so the workflow and the script are main's and the
+  PR is only read. It signs in to Claude by workload identity federation:
+  the rule matches only runs on `refs/heads/main`, so code from a branch
+  never gets a token. The repo variables `ANTHROPIC_FEDERATION_RULE_ID`,
+  `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and
+  `ANTHROPIC_WORKSPACE_ID` name the rule; no secret is stored. A change
+  to the workflow or the script takes effect once it is on main.
 - When most of a skill would be overrides, it is a project skill, not a
   shared one.
 
@@ -130,7 +139,10 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   a command that only mentions the pattern passes, and fail open.
 - `scripts/gh-prose-check.py` judges text for `gh` against the `writing`
   skill's catalogue in the same plugin; the judge is `$GH_PROSE_CLAUDE`
-  (default `claude`).
+  (default `claude`). With `--diff <repo> <base> [<message file>]` it
+  judges the lines that a change adds and its commit message instead.
+  Every change to this repo passes this check before the commit, as the
+  `contribute` skill's review step says.
 - `hooks/compact.md` is printed by the PreCompact hook and becomes part of
   the compaction instructions: what the summary must keep verbatim.
 - Skills name a rule as "the `<name>` rule"; each part labels its rules so.

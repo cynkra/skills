@@ -4,7 +4,7 @@ Claude Code plugins for working on code with an agent: a git and GitHub workflow
 
 | Plugin | Skills |
 |---|---|
-| `wf` | `commit`, `pr`, `merge`, `fix`, `review`, `report`; `audit`, which audits a repo, an issue or a PR's change for habits that assistants bring to code; `writing`, which checks prose against habits that make it hard to read |
+| `wf` | `commit`, `pr`, `merge`, `fix`, `review`, `report`; `audit`, which audits a repo, an issue or a PR's change for habits that assistants bring to code; `writing`, which checks prose against habits that make it hard to read; `contribute`, which takes a change to these skills from any project to this repo as a PR |
 | `r` | `work`, a task env for one or more R packages with a library of its own; `check`, an R package's tests, formatter, linter and spell check; `release`, a release to CRAN |
 
 ## Install
@@ -79,6 +79,7 @@ Besides the rules, the plugins' hooks:
 - `writing` ships a catalogue of prose habits in `plugins/wf/skills/writing/references/`, each grounded in work on clear writing (Williams, Gopen and Swan, Simplified Technical English, the plain language guidelines), with before and after pairs.
 
 Both grow from corrections, which the skill drafts for the user to accept: a new habit, grounded in a known concept, when no habit covers the correction, and for code also a line on what is not a habit.
+The `contribute` skill takes an accepted habit to this repo as a PR.
 
 ## Layout
 
@@ -94,13 +95,19 @@ plugins/<plugin>/
   scripts/                        the renderer, the guards and helpers the rules name
 ```
 
-## Validate
+## Checks
+
+CI runs these on every PR and every push to main; run them locally before pushing:
 
 ```
-claude plugin validate --strict .
-claude plugin validate --strict plugins/wf
-claude plugin validate --strict plugins/r
+node tools/check-templates.mjs
+tools/sync-renderer.sh --check
+tools/validate.sh
+tools/install-check.sh
 ```
+
+The script `tools/validate.sh` runs `claude plugin validate` on the marketplace and each plugin and fails on any warning but the missing version, which the plugins leave out on purpose.
+Each PR from this repo also gets a prose check of the lines it adds and of its commit messages (`.github/workflows/prose.yml`).
 
 ## License
 
