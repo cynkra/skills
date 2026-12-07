@@ -24,7 +24,16 @@ the check must never be what keeps a post from GitHub.
 GH_PROSE_CLAUDE names the claude command to judge with (default: claude),
 GH_PROSE_MODEL the model (default: sonnet). GH_PROSE_JUDGE names a whole
 command to run instead, for tests; it gets the prompt on stdin and prints
-the JSON verdict."""
+the JSON verdict.
+
+Run by hand as `gh-prose-check.py --diff <repo> <base> [<message file>]`,
+it checks a change to a repo instead. It reads the lines that the working
+tree adds since its merge base with <base>, committed or not, and the
+commit message if one is given. The case check reads only the comments of
+a code file and skips frontmatter. The hard-wrap check does not run, since
+source files keep one sentence per line. With findings it prints them and
+exits 1; without, it prints "clean" and exits 0; if it cannot run, it says
+why and exits 2."""
 
 import glob
 import hashlib
@@ -34,6 +43,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOGUE = os.path.join(PLUGIN, "skills/writing/references")
@@ -129,13 +139,22 @@ def mechanical(title, body):
     return findings
 
 
-def judge(title, body):
-    """The writing habits, judged by a model. Returns (findings, error)."""
+GH_TEXT = "text that is about to be posted to GitHub"
+DIFF_TEXT = ("a change to the source of Claude Code skills: the lines it adds to each file, and its commit message. "
+             "Judge the prose only: Markdown text, comments, and messages that a person or a model reads. "
+             "Leave code, template tags such as {% block %}, and frontmatter keys alone")
+
+
+def judge(sections, what=GH_TEXT):
+    """The writing habits, judged by a model. The argument sections maps an
+    opening tag, attributes included, to its text.
+    Returns (findings, error)."""
     files = sorted(glob.glob(os.path.join(CATALOGUE, "habits", "*.md")))
     if not files:
         return [], "the writing skill's catalogue is not installed"
     catalogue = "\n\n".join(read_file(f) for f in files)
-    prompt = f"""You check text that is about to be posted to GitHub against a catalogue of writing habits.
+    texts = "\n\n".join(f"<{tag}>\n{text}\n</{tag.split()[0]}>" for tag, text in sections.items())
+    prompt = f"""You check {what} against a catalogue of writing habits.
 Report only clear violations: a sentence that a careful reader would have to read twice because of one of these habits.
 Do not report matters of taste, code, commands, quotations, names, or anything the habit's "Not this habit" excludes.
 For each violation give the habit's ID, the sentence as it stands, and a rewrite that keeps its meaning, facts and links.
@@ -145,13 +164,7 @@ If there are none, return an empty list.
 {catalogue}
 </catalogue>
 
-<title>
-{title}
-</title>
-
-<body>
-{body}
-</body>"""
+{texts}"""
     schema = {"type": "object", "required": ["findings"], "properties": {"findings": {"type": "array", "items": {
         "type": "object", "required": ["habit", "sentence", "rewrite"],
         "properties": {"habit": {"type": "string"}, "sentence": {"type": "string"}, "rewrite": {"type": "string"}}}}}}
@@ -160,8 +173,13 @@ If there are none, return an empty list.
         os.environ.get("GH_PROSE_CLAUDE", "claude"), "-p", "--model", MODEL, "--tools", "", "--setting-sources", "",
         "--no-session-persistence", "--output-format", "json", "--json-schema", json.dumps(schema)]
     try:
-        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=150)
+        # From an empty directory, so that the model reads no CLAUDE.md that the
+        # checked change may add: in CI that change is untrusted.
+        with tempfile.TemporaryDirectory() as empty:
+            r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=150, cwd=empty)
         data = json.loads(r.stdout)
+        if data.get("is_error"):
+            return [], f"the claude CLI failed: {data.get('result') or 'no reason given'}"
         verdict = data.get("structured_output") or data
         if isinstance(verdict.get("result"), str) and "findings" not in verdict:
             verdict = json.loads(verdict["result"])
@@ -174,7 +192,104 @@ If there are none, return an empty list.
         return [], f"the model's answer could not be read ({type(e).__name__})"
 
 
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=True).stdout
+
+
+def frontmatter_end(path):
+    """The last line of a file's YAML frontmatter, 0 if it has none."""
+    lines = read_file(path).splitlines()
+    if lines[:1] != ["---"]:
+        return 0
+    return next((i + 1 for i, l in enumerate(lines[1:], 1) if l == "---"), 0)
+
+
+def added_lines(repo, base):
+    """The lines that the working tree adds since its merge base with base, by
+    file, as (line number, text) pairs."""
+    since = git(repo, "merge-base", base, "HEAD").strip()
+    added, path, n = {}, None, 0
+    for line in git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", since).splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("@@ "):
+            n = int(re.match(r"@@ -\S+ \+(\d+)", line).group(1))
+        elif line.startswith("+") and path:
+            added.setdefault(path, []).append((n, line[1:]))
+            n += 1
+    for path in git(repo, "ls-files", "--others", "--exclude-standard").splitlines():
+        try:
+            text = read_file(os.path.join(repo, path))
+        except UnicodeDecodeError:
+            continue
+        if text and "\0" not in text:
+            added[path] = list(enumerate(text.splitlines(), 1))
+    return {p: l for p, l in added.items() if not p.endswith(("package-lock.json", ".lock"))}
+
+
+def check_diff(repo, base, message_file=None):
+    try:
+        added = added_lines(repo, base)
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        print(f"The prose check could not read the change: {getattr(e, 'stderr', '') or e}".strip())
+        return 2
+    message = ""
+    if message_file:
+        try:
+            with open(os.path.expanduser(message_file)) as f:
+                message = f.read()
+        except OSError as e:
+            print(f"The prose check could not read the commit message at {message_file}: {e.strerror}.")
+            return 2
+    if not added and not message.strip():
+        print("clean")
+        return 0
+    findings = []
+    with tempfile.TemporaryDirectory() as tmp:
+        # The case check reads each file where it is, so that it keeps its type and
+        # the lines around the change, and reports only the lines the change adds.
+        # It leaves out frontmatter, whose keys open on a lower-case word.
+        targets = {}
+        for p, lines in added.items():
+            end = frontmatter_end(os.path.join(repo, p))
+            targets[os.path.join(repo, p)] = (p, {n for n, _ in lines if n > end})
+        if message.strip():
+            copy = os.path.join(tmp, "commit-message")
+            with open(copy, "w") as f:
+                f.write(message)
+            targets[copy] = ("commit message", None)
+        r = subprocess.run(["python3", CASE_AUDIT, *targets], capture_output=True, text=True, timeout=60)
+        if r.returncode > 1:
+            print(f"The case check failed: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.returncode}.")
+            return 2
+        for hit in r.stdout.splitlines():
+            m = re.match(r"(.*):(\d+): \[([^\]]+)\] (.*)", hit)
+            if not m or m.group(1) not in targets:
+                continue
+            name, keep = targets[m.group(1)]
+            if keep is None or int(m.group(2)) in keep:
+                findings.append(f"{name}: opens on a lower-case word or inline code ({m.group(3)}): \"{m.group(4)[:100]}\"")
+    sections = {"file path=\"" + p + "\"": "\n".join(t for _, t in l) for p, l in added.items()}
+    if message.strip():
+        sections["commit-message"] = message
+    habits, error = judge(sections, DIFF_TEXT)
+    findings += [f"`{f['habit']}`: \"{f['sentence']}\" → \"{f['rewrite']}\"" for f in habits]
+    for f in findings:
+        print("- " + f)
+    if error:
+        print(f"The writing habits could not be judged: {error}.")
+        return 2
+    if not findings:
+        print("clean")
+    return 1 if findings else 0
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--diff":
+        if len(sys.argv) not in (4, 5):
+            print("usage: gh-prose-check.py --diff <repo> <base> [<message file>]")
+            sys.exit(2)
+        sys.exit(check_diff(*sys.argv[2:]))
     try:
         event = json.load(sys.stdin)
     except Exception:
@@ -190,7 +305,7 @@ def main():
         sys.exit(0)
 
     findings = mechanical(title, body)
-    habits, error = judge(title, body)
+    habits, error = judge({"title": title, "body": body})
     findings += [f"`{f['habit']}`: \"{f['sentence']}\" → \"{f['rewrite']}\"" for f in habits]
     if findings:
         out("deny", "The text for GitHub breaks the writing habits (the writing skill has each habit's entry). "
