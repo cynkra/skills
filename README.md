@@ -49,7 +49,7 @@ Lint needs no install first: the `.lintr.R` loads the worktree itself.
 {% endblock %}
 ```
 
-Data that a skill reads beyond that sits in `.claude/skill-config/<skill>/`: a project's own habits and examples for `/audit`, which `/review` and `/fix` audit against too.
+Data that a skill reads beyond that sits in `.claude/skill-config/<skill>/`: a project's own habits for `/audit`, and what it counts as not one of the general ones, which `/review` and `/fix` audit against too.
 Without settings, each skill uses defaults that detect what they can from the repo.
 
 ## Rules
@@ -78,7 +78,7 @@ Besides the rules, the plugins' hooks:
 - `audit` ships a general catalogue in `plugins/wf/skills/audit/references/`: each habit says what the assistant does, what to do instead, why it fails, examples, what is not the habit, and the concept that the literature knows it as, such as Fowler's Middle Man or Ousterhout's shallow modules.
 - `writing` ships a catalogue of prose habits in `plugins/wf/skills/writing/references/`, each grounded in work on clear writing (Williams, Gopen and Swan, Simplified Technical English, the plain language guidelines), with before and after pairs.
 
-Both grow from corrections: when the user objects to code or to a sentence, the skill drafts an example or a new habit for the user to accept.
+Both grow from corrections, which the skill drafts for the user to accept: for code, a new habit, grounded in a known concept, or a line on what is not a habit; for prose, an example or a new habit.
 
 ## Layout
 
