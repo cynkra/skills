@@ -95,13 +95,19 @@ plugins/<plugin>/
   scripts/                        the renderer, the guards and helpers the rules name
 ```
 
-## Validate
+## Checks
+
+CI runs these on every PR and every push to main; run them locally before pushing:
 
 ```
-claude plugin validate --strict .
-claude plugin validate --strict plugins/wf
-claude plugin validate --strict plugins/r
+node tools/check-templates.mjs
+tools/sync-renderer.sh --check
+tools/validate.sh
+tools/install-check.sh
 ```
+
+The script `tools/validate.sh` runs `claude plugin validate` on the marketplace and each plugin and fails on any warning but the missing version, which the plugins leave out on purpose.
+Each PR from this repo also gets a prose check of the lines it adds and of its commit messages (`.github/workflows/prose.yml`).
 
 ## License
 

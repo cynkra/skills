@@ -56,7 +56,9 @@ From the clone:
 
 - Run `node tools/check-templates.mjs`, with the project's settings directory as an argument when the change touches a template that the project overrides or a key it sets.
 - Run `tools/sync-renderer.sh` after a change to the renderer or the schema, then `tools/sync-renderer.sh --check`.
-- Run `claude plugin validate .`, and `claude plugin validate plugins/<plugin>` for each plugin the change touches; the only warning should be the missing version.
+- Run `tools/validate.sh`, which validates the marketplace and each plugin.
+- Run `tools/install-check.sh`, which installs the plugins into a throwaway HOME and runs every skill's injection and every SessionStart hook.
+- CI runs these on the PR too, and the prose check of step 5, but run them here first: a fix costs less before the push.
 - Check the diff and the commit message against the `public-text` rule.
 
 Fix what fails before going on.
