@@ -2,7 +2,7 @@
 
 The general catalogue, which the audit skill ships: one row per habit, in the order that `/audit list` prints.
 Each habit's entry is `habits/<id>.md` next to this file.
-A project adds habits of its own, and examples to these, in its settings for the skill.
+A project adds habits of its own in its settings for the skill, and what it counts as not one of these.
 Rows run from the shape of the code through its cost and the reporting of errors to tests; the Group column says which, and the audit of an issue or a change gives each group one subtask.
 The Issue column says whether a habit bears on a request, and so whether an issue's audit includes it.
 Habits that a check now enforces instead are in `checks.md`.

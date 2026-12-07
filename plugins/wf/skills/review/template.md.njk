@@ -27,7 +27,7 @@ Run these in parallel:
 
 If the PR body references issues (`Fixes #X`, `Closes #Y`), fetch each with `gh api repos/{OWNER}/{REPO}/issues/{X} --jq '{title, body, state}'`: the linked issues are usually the authoritative spec for what the PR is supposed to fix.
 
-What needed a second look in earlier PRs lives in the audit catalogue, as habits and their examples, where it holds for every PR whoever wrote it; the review keeps no notes on authors.
+What needed a second look in earlier PRs lives in the audit catalogue, as habits, where it holds for every PR whoever wrote it; the review keeps no notes on authors.
 {% if settings_dir %}
 If `{{ settings_dir }}/review/authors/` still exists, tell the user that its points belong in the project's additions to the catalogue, as `/audit` describes under "Adding a habit".
 {% endif %}
