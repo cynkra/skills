@@ -1,0 +1,40 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  plugins:
+    name: Templates, renderer, validation and install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Install the renderer's packages
+        run: for p in plugins/*/; do (cd "$p" && npm ci --silent); done
+      - name: Render every templated skill and the rules
+        run: node tools/check-templates.mjs
+      - name: Compare the renderer's copies
+        run: tools/sync-renderer.sh --check
+      - name: Validate the marketplace and each plugin
+        # The plugins carry no version on purpose (see CLAUDE.md), so that
+        # warning is the only one allowed.
+        run: |
+          for t in . plugins/*; do
+            out=$(claude plugin validate "$t" 2>&1) || { echo "$out"; exit 1; }
+            if printf '%s\n' "$out" | grep '❯' | grep -v 'version'; then
+              echo "Unexpected warning when validating $t"; exit 1
+            fi
+          done
+      - name: Install the plugins and run their skills and hooks
+        run: tools/install-check.sh
+
