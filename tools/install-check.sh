@@ -2,7 +2,7 @@
 # Installs every plugin of the marketplace from this checkout into a throwaway
 # HOME, as `claude plugin install` does, then runs what Claude Code runs on the
 # installed copy: each skill's `!` injection and each SessionStart hook.
-#   tools/install-check.sh
+# Usage: tools/install-check.sh
 # Fails on an injection that exits non-zero, prints nothing or prints a note
 # that something did not work: the renderer's leading `> ` note, a line in
 # parentheses that says something is missing, or `repo: unknown`. Fails on a
