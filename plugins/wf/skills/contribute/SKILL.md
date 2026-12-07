@@ -16,7 +16,10 @@ Every change to a skill, a rule, a hook or a catalogue goes to the source repo a
 
 !`"${CLAUDE_SKILL_DIR}/scripts/source.sh" "${CLAUDE_SKILL_DIR}"`
 
-The `repo:` line names the repo that these plugins were installed from, and each `clone:` line a clone of it under `$HOME`, with its branch and whether it has uncommitted changes.
+The `repo:` line names the repo that these plugins were installed from, and the `clone:` line the clone that this skill works in, and whether it exists yet.
+For a marketplace install that clone is the one that the profile's `contribute.clone` names, by default `~/.cache/claude-skills/<repo>`: made on first use, then kept and fetched.
+If the plugins were linked in from a clone, or the marketplace was added from a folder, it is that folder.
+Pass each `note:` line to the user: the profile has a problem, and its default is used.
 If the repo is `unknown`, ask the user for it.
 
 ## 1. Here or in the project
@@ -29,17 +32,18 @@ The test is the "What goes where" section of the source repo's `CLAUDE.md`: no p
 A difference between projects that is a value but has no profile key yet is a change here: the new key, with its default, goes to the source repo, and the project's value to its profile.
 If the change could go either way, ask the user.
 
-## 2. Find or make a clone
+## 2. Prepare the clone and a worktree
 
-- **A clean clone** from the list: use it.
-- **A clone with uncommitted changes or on another branch:** leave its state alone, and add a worktree from it, `git -C <clone> worktree add <clone>-<descriptor> -b <branch> origin/<default>`.
-- **No clone:** `gh repo clone <repo> "$(mktemp -d)/skills"`.
-
-Fetch first, and branch from the remote's default branch, never from a local branch that may be stale.
-If `gh repo view <repo> --json viewerPermission --jq .viewerPermission` reports `READ` or `TRIAGE`, push to a fork instead: `gh repo fork <repo> --remote=false`, then add it as the remote `fork` in the clone.
+1. **If the clone is absent**, make it once: `gh repo clone <repo> <clone>`. It is kept for every later change.
+2. **Fetch**: `git -C <clone> fetch origin`.
+3. **Add a worktree for the change**, from the remote's default branch, and work only there:
+   `git -C <clone> worktree add <clone>.worktrees/<branch> -b <branch> origin/<default>`.
+   The clone's own checkout is never touched, so a change runs alongside others and alongside a user who edits the folder.
+   Install the renderer's packages there, which the checks of step 4 need: `for p in <worktree>/plugins/*/; do (cd "$p" && npm ci --silent); done`.
+4. **Without push access**, push to a fork: if `gh repo view <repo> --json viewerPermission --jq .viewerPermission` reports `READ` or `TRIAGE`, run `gh repo fork <repo> --remote=false` and add the fork to the clone as the remote `fork`.
 
 The session's working directory stays in the project.
-Address the clone by absolute path, with `git -C <clone>` and `node <clone>/tools/...`.
+Address the worktree by absolute path, with `git -C <worktree>` and `node <worktree>/tools/...`; in the steps below, "the clone" means this worktree.
 
 ## 3. Edit the source
 
@@ -107,4 +111,5 @@ Never merge it.
 
 Then tell the user the PR's link, and that the change reaches the project with its next plugin update once the PR is merged.
 Until then the session runs the installed copy.
-Name the clone or worktree that holds the branch: review fixes go there, and it can go once the PR is merged.
+Name the worktree that holds the branch: review fixes go there.
+Once the PR is merged, remove it with `git -C <clone> worktree remove <worktree>`.

@@ -62,7 +62,10 @@ const pluginRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname),
 const mode = process.argv[2];
 const rulesPart = ["--rules", "--path-rules", "--path-rules-reset"].includes(mode) ? Number(process.argv[3] || 1) : null;
 const projectRules = rulesPart !== null && process.argv.includes("--project");
-const skillDir = rulesPart === null ? fs.realpathSync(process.argv[2] || ".") : path.join(pluginRoot, "rules");
+// --value <key> prints one profile value, as `contribute.clone`, with its
+// default applied and a leading ~ expanded, for a skill's own scripts.
+const valueKey = mode === "--value" ? process.argv[3] || "" : null;
+const skillDir = rulesPart === null && valueKey === null ? fs.realpathSync(process.argv[2] || ".") : path.join(pluginRoot, "rules");
 const skill = rulesPart === null ? path.basename(skillDir) : "rules";
 const templatePath = path.join(skillDir, "template.md.njk");
 
@@ -285,6 +288,13 @@ if (mode === "--path-rules-reset") {
 } else if (mode === "--path-rules") {
   pathRulesPart(rulesPart).then((text) => { if (text) emit(hookJson(text, "PostToolUse")); else process.exitCode = 0; })
     .catch(() => { process.exitCode = 0; });
+} else if (valueKey !== null) {
+  loadProfile().then((profile) => {
+    let v = valueKey.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), profile);
+    if (typeof v === "string") v = v.replace(/^~(?=\/|$)/, os.homedir());
+    for (const p of new Set(profileProblems)) process.stderr.write(`profile: ${p}\n`);
+    emit(v === undefined || v === null ? "" : typeof v === "string" ? v : JSON.stringify(v));
+  }).catch(() => { process.exitCode = 0; });
 } else if (rulesPart === null) {
   main()
     .then((text) => emit(sized(noted(text))))

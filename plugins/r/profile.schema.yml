@@ -156,3 +156,12 @@ rules:
       items: string
       default: []
       description: Rules to leave out, by name, as [line-breaks].
+
+contribute:
+  type: map
+  description: Where the contribute skill makes its changes to these skills.
+  keys:
+    clone:
+      type: path
+      default: ~/.cache/claude-skills/<repo>
+      description: The clone of the skills' source repo that /contribute works in, with <repo> for owner-name. It is made on first use and kept; each change gets a worktree of its own. A plugin linked in from a clone, or a marketplace added from a folder, works in that folder instead.
