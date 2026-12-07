@@ -28,15 +28,7 @@ jobs:
       - name: Compare the renderer's copies
         run: tools/sync-renderer.sh --check
       - name: Validate the marketplace and each plugin
-        # The plugins carry no version on purpose (see CLAUDE.md), so that
-        # warning is the only one allowed.
-        run: |
-          for t in . plugins/*; do
-            out=$(claude plugin validate "$t" 2>&1) || { echo "$out"; exit 1; }
-            if printf '%s\n' "$out" | grep '❯' | grep -v 'version'; then
-              echo "Unexpected warning when validating $t"; exit 1
-            fi
-          done
+        run: tools/validate.sh
       - name: Install the plugins and run their skills and hooks
         run: tools/install-check.sh
 
