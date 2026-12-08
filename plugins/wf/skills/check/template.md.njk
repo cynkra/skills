@@ -6,7 +6,7 @@ Below, `$ID` is the env id and `$PKG` the package, the repo in the env's `worktr
 {% block scope %}
 ## Scope
 
-Skip all of it only for a doc-only change that no code behaviour or symbol could depend on, but still run a spell check the package has when the change touches the files it covers.
+Skip all of it only for a doc-only change, one that no code behaviour or symbol could depend on. Even then, run the package's spell check if the change touches the files that the spell check covers.
 {% endblock %}
 
 {% block where_to_run %}

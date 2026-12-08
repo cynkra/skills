@@ -48,7 +48,7 @@ language:
   type: enum
   values: [r, other]
   default: other
-  description: The packages' language, which picks the language layer (layers/lang/<language>) that work, check, fix, merge, review and release include, and the language's rules. other means a language without a layer, or none; such a project gets every layer's path-scoped rules, and no provisioning or checks from a layer.
+  description: The packages' language. It picks the language layer (layers/lang/<language>), which work, check, fix, merge, review and release include, and it picks the language's rules. other means a language without a layer, or none; such a project gets every layer's path-scoped rules, and no provisioning or checks from a layer.
 
 forge:
   type: enum

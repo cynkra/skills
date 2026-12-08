@@ -108,11 +108,11 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
 
 ## Layers: language, release target, front end
 
-What differs by the project's language, its release target or the front
-end the session runs in is not a plugin of its own and not a project
-override: it is a layer in `plugins/wf/layers/`, which config picks. A
-plugin is a unit of installation, and every layer is written here; what
-varies between installs is which layer applies.
+A layer in `plugins/wf/layers/` holds what differs by the project's
+language, its release target or the front end that the session runs in,
+and config picks the layer. A layer is neither a plugin of its own nor a
+project override. A plugin is a unit of installation, and every layer is
+written here; what varies between installs is which layer applies.
 
 - The profile's `project.language` picks `lang/<language>/`, its
   `project.release.target` picks `release/<target>/` (`auto` takes the

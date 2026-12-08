@@ -12,7 +12,7 @@ In outline:
 
 **Until CRAN accepts, stop when CI goes green: the merge waits for CRAN.**
 `/commit` and `/pr` are yours to run; `/merge` is not. Report the green checks, say the PR is ready, and stop.
-Nothing but CRAN's acceptance makes the merge possible, not green CI and not a go-ahead, and acceptance only makes it possible: the merge still waits for the user to ask for that PR.
+Only CRAN's acceptance makes the merge possible; green CI does not, and neither does a go-ahead. Even after acceptance, the merge waits until the user asks for that PR.
 So never ask whether to merge: before acceptance the answer is no, and after it section 6 hands the merge to the user.
 Merging early is wrong, not just premature: the branch is what section 4 submits from, and a merge before CRAN answers forfeits the resubmission path that keeps a round trip to one PR.
 

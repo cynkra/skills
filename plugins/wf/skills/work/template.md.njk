@@ -100,7 +100,7 @@ If `git worktree add` fails (existing branch, dirty tree, …), the script exits
 
 **Repos per session.**
 A session edits, commits and opens a PR in one repo only.
-A change its fix needs in another repo is an issue filed there for another agent (see "Findings outside the issue" in `/fix`, if the project has it), never a second worktree of its own, unless the user explicitly asks for exactly that.
+If the fix needs a change in another repo, file an issue there for another agent (see "Findings outside the issue" in `/fix`, if the project has it). Do not give that change a second worktree of its own, unless the user explicitly asks for exactly that.
 When a fix builds on an unmerged change in another repo, made in another session's env, create this session's own env as usual and get that change into it as "Dependencies at an unmerged branch" says.
 When the user asks for one logical fix that spans several repos (an upstream change plus its downstream mirrors), extend the session's own env with `work add <id> <repo> <branch>` for each, rather than calling `work create` again; branch names may differ per repo.
 {% endblock %}

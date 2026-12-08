@@ -6,7 +6,7 @@ pak::pkg_install("<owner>/<pkg>@<branch>", dependencies = FALSE)
 ```
 
 Pass `dependencies = FALSE` on purpose: a branch's `Remotes:` would otherwise overwrite packages already built into the task library, the one this task develops included.
-A branch not pushed yet, a transitive dev pin, and making a downstream package *resolve* against the branch (`Remotes:` pins, pak's "dependency conflict") are in [dependencies.md]({{ plugin_root }}/layers/lang/r/work/dependencies.md).
+[dependencies.md]({{ plugin_root }}/layers/lang/r/work/dependencies.md) covers three more cases: a branch that is not pushed yet, a transitive dev pin, and making a downstream package *resolve* against the branch (`Remotes:` pins, pak's "dependency conflict").
 {% if project.pins == "need_reason" %}
 Read it before concluding from a pak conflict that an upstream PR must merge first: that conclusion is almost always wrong.
 

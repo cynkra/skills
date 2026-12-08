@@ -8,10 +8,11 @@ The packages here do not all share a maintainer: read the `cre` for each.
 {% endif %}
 
 **Every hard dependency has to be on CRAN, at the version asked for** (`deps` and `remotes` lines).
-CRAN builds against CRAN, so a package in `Depends`, `Imports` or `LinkingTo` that CRAN lacks, or holds only below the floor you ask for, makes the release impossible.
+CRAN builds against CRAN, so the release is impossible if CRAN lacks a package in `Depends`, `Imports` or `LinkingTo`. It is impossible, too, if CRAN holds that package only below the floor you ask for.
 A `Remotes:` field is the tell, and a dependency that CRAN archives takes its dependents down with it.
 The fix is upstream, getting that package onto CRAN first, not a workaround here.
 Once it is there, section 3 drops the `Remotes:` entry and raises the floor to that release in the same edit.
 
 **The package has to be released by hand** (`news` line).
-A `NEWS.md` that opens on fledge's marker (`<!-- NEWS.md is maintained by https://fledge.cynkra.com, ... -->`) belongs to a package whose versions and NEWS fledge generates; the bumps and the NEWS audit here would fight it, so stop.
+A `NEWS.md` that opens on fledge's marker (`<!-- NEWS.md is maintained by https://fledge.cynkra.com, ... -->`) belongs to a package for which fledge generates the versions and the NEWS.
+The bumps and the NEWS audit here would fight fledge, so stop.

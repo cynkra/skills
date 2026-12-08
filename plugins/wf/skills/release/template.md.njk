@@ -2,7 +2,7 @@
 {% set layer = "release/" + t + "/" %}
 {% block intro %}
 {% if t == "none" %}
-**The project names no release target**, so there is nothing for this skill to run: `release.target` in the project profile is `none`, or it is `auto` and the project's language has no default target.
+**The project does not name a release target**, so there is nothing for this skill to run: `release.target` in the project profile is `none`, or it is `auto` and the project's language has no default target.
 Tell the user, and name the targets there are (`cran` for an R package to CRAN).
 {% else %}
 A release goes through the same phases whatever its target: pre-flight gates that decide whether it is possible at all, a tracking issue that holds its state, the prep as ordinary work in a `/work` env with a PR, the submission to the target, and the tag and version bump once the target has the release.

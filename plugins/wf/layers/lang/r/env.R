@@ -1,8 +1,9 @@
 # The R layer's env hook for /work: Rscript env.R <setup|describe|clean> <task dir>
 #
 # Setup gives the env a task library of symlinks to the baseline (user)
-# library, and an .Rprofile and .Renviron that R started from the task root
-# reads: the library first, temp files in scratch/.
+# library. It also writes an .Rprofile and an .Renviron, which R reads when
+# it starts from the task root: the first puts the library first, the second
+# puts temp files in scratch/.
 # Describe prints the lines that `work info` and `work continue` add.
 # Clean prints the removal commands the env needs beyond `rm -rf` of the
 # task dir: the TMPDIR link in /tmp.
@@ -27,10 +28,10 @@ setup <- function() {
 
   # R reads .Renviron from its working directory before it creates the
   # session tempdir, so R started from the task root writes its temp files
-  # into scratch/. It gets there through a short link in /tmp: Chromium puts
-  # a lock socket under TMPDIR, a socket path holds at most 107 characters,
-  # and e2e test setups can nest Chromium's TMPDIR two levels under R's
-  # tempdir, so a TMPDIR inside the task is too long for Chromium to start.
+  # into scratch/. It gets there through a short link in /tmp. Chromium puts
+  # a lock socket under TMPDIR, and a socket path holds at most 107
+  # characters. E2e test setups can nest Chromium's TMPDIR two levels under
+  # R's tempdir, so a TMPDIR inside the task is too long for Chromium.
   tmp_link <- tempfile("tk-", tmpdir = "/tmp")
 
   if (!file.symlink(file.path(task_dir, "scratch"), tmp_link)) {

@@ -10,4 +10,4 @@ R_USER_CACHE_DIR="$(mktemp -d -p "$SCRATCH")" Rscript …   # pak with a cold ca
 TMPDIR="$SCRATCH" quarto render …   # any other tool that writes temp files
 ```
 
-Why `TMPDIR` goes through a short link in `/tmp`, and how to retrofit an env created before `.Renviron` existed: [scratch.md]({{ plugin_root }}/layers/lang/r/work/scratch.md).
+[scratch.md]({{ plugin_root }}/layers/lang/r/work/scratch.md) explains why `TMPDIR` goes through a short link in `/tmp`, and how to retrofit an env that was created before `.Renviron` existed.
