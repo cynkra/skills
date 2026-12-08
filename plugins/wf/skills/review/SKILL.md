@@ -16,6 +16,6 @@ gh pr list -L 5 --json number,title,headRefName,updatedAt,author \
   --jq '.[] | "#\(.number) — \(.title)  (\(.headRefName), updated \(.updatedAt), @\(.author.login))"'
 ```
 
-Present them as a numbered plain-text list to answer in-line, as `~/.claude/rules/chat-output.md` says for every question. Do not pick one yourself.
+Present them as a numbered plain-text list to answer in-line, as the last thing in the message. Do not pick one yourself.
 
 !`"${CLAUDE_SKILL_DIR}/../../scripts/render-skill.sh" "${CLAUDE_SKILL_DIR}"`

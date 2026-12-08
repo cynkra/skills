@@ -178,11 +178,13 @@ Never reply with one bulk top-level comment broken into per-comment sections.
 {% endblock %}
 
 {% block session_title %}
+{% if titles %}
 ## Session title
 
-    ~/.claude/scripts/session-stage.py "Fix <repo>#<issue>/<pr>: [3/8] PR open"
+{% set stage = "Fix <repo>#<issue>/<pr>: [3/8] PR open" %}
+{% include setup_dir + "/stage.njk" %}
 
 Then 4 `CI running` once the watcher is armed, and `CI red` when a verdict comes back failing.
 A green verdict on a PR marked ready is 5 `merge?`, waiting on the user's call to merge, and change requests are 5 `changes`.
-See the `session-titles` rule.
+{% endif %}
 {% endblock %}

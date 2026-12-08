@@ -26,8 +26,6 @@ jobs:
         run: for p in plugins/*/; do (cd "$p" && npm ci --silent); done
       - name: Render every templated skill and the rules
         run: node tools/check-templates.mjs
-      - name: Compare the renderer's copies
-        run: tools/sync-renderer.sh --check
       - name: Validate the marketplace and each plugin
         run: tools/validate.sh
       - name: Install the plugins and run their skills and hooks

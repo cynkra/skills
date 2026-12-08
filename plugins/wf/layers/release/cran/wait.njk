@@ -1,0 +1,7 @@
+## 5. Wait for CRAN
+
+Automated results usually arrive within hours; a human review takes days, and a first release or an archived package's return gets one.
+There is nothing to poll: no watcher, no `/loop`. The issue holds the state and CRAN mails the maintainer.
+
+**On rejection**, fix, bump the patch, add a `## Resubmission` section to `cran-comments.md` and resubmit, all on the still-open branch: [submit.md]({{ plugin_root }}/layers/release/cran/references/submit.md#resubmitting).
+If a result is a false positive, a revdep failure unrelated to the change say, reply to the CRAN mail with a short explanation rather than papering over it.

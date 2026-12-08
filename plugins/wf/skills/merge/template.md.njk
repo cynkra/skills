@@ -212,19 +212,7 @@ git -C "$PKG_DIR" pull --ff-only
 
 Use `--ff-only`, so that a pull never silently introduces a merge.
 {% if project.install_after_merge == "global" %}
-Once the main checkout holds the merge, install it into the **global** library:
-
-```sh
-R CMD INSTALL --no-multiarch --no-docs "$PKG_DIR"
-```
-
-The install is not optional bookkeeping: a stale global library silently produces wrong answers.
-Every ad-hoc `Rscript`, every `/serve` launch and every session outside a task env resolves against it, and a `/work` task library symlinks its dependencies from it, so leaving it stale poisons task envs too.
-Package metadata, registry contents and exported helpers then read as they were before the merge; this has produced confidently wrong measurements and nearly sent issues to other teams for work they had already merged.
-
-Installing is safe for running apps: a running R session keeps its loaded copy, and only sessions started afterwards get the new code, which on a shared workspace is the point.
-Install for the merged package only: other checkouts may sit on someone else's branch.
-If the install fails, say plainly that the global copy of that package is behind; the merge has landed, so do not retry silently or roll anything back.
+{% include "lang/" + project.language + "/merge/install.njk" ignore missing %}
 {% else %}
 Nothing is installed or rebuilt from the checkout.
 {% endif %}
@@ -267,7 +255,7 @@ Worktrees that hold submodules here:
 ## 6. Ask whether to clean the work env
 
 Only for a worktree in a `/work` env (`ID` set).
-A merge empties the env without removing it: the worktree and branch are gone, but the manifest and task library stay.
+A merge empties the env without removing it: the worktree and branch are gone, but the manifest, the scratch directory and what the language layer added, such as a task library, stay.
 **Close the merge by asking the user whether to run `/work clean` on it, as a question they answer.**
 Printing `/work clean "$ID"` as a suggestion reads as finished, does not ask for a decision, and leaves the env behind.
 
@@ -285,11 +273,13 @@ A no ends the task with the env in place: say so, and do not ask a second time.
 {% endblock %}
 
 {% block session_title %}
+{% if titles %}
 ## Session title
 
-    ~/.claude/scripts/session-stage.py "Fix <repo>#<issue>/<pr>: [6/8] merging"
+{% set stage = "Fix <repo>#<issue>/<pr>: [6/8] merging" %}
+{% include setup_dir + "/stage.njk" %}
 
 Use `queued` on the queue path, and `ejected` if the queue throws the PR out.
 Then 7 `cleanup` while the worktree comes down, 7 `clean?` while the step 6 question waits on the user, and 8 `done` once step 6 is settled.
-See the `session-titles` rule.
+{% endif %}
 {% endblock %}

@@ -50,7 +50,7 @@ Address the worktree by absolute path, with `git -C <worktree>` and `node <workt
 Read the clone's `CLAUDE.md` before the edit: it says where each kind of change goes, how a templated skill is built, and the shape a skill keeps.
 
 - Edit the source, never the installed copy (`${CLAUDE_SKILL_DIR}`, anything under `~/.claude/plugins`) and never the rendered text that the session shows.
-  A templated skill's text is in its `template.md.njk`, a rule's in `rules/<name>.md.njk`, a catalogue entry in the skill's `references/`, and a profile key in the canonical `profile.schema.yml`.
+  A templated skill's text is in its `template.md.njk` and in the layers it includes (`layers/lang/<language>/`, `layers/release/<target>/`, `layers/setup/<frontend>/`), a rule's in `rules/<name>.md.njk` or a language layer's `rules/`, a catalogue entry in the skill's `references/`, and a profile key in `profile.schema.yml`.
 - An issue in the source repo gets the branch name `<n>-<descriptor>`; without one, a short descriptive name.
 - The repo is public: write examples in general terms, with no name, data or link from the session's project, as the `public-text` rule says.
 
@@ -59,8 +59,8 @@ Read the clone's `CLAUDE.md` before the edit: it says where each kind of change 
 From the clone:
 
 - Run `node tools/check-templates.mjs`, with the project's settings directory as an argument when the change touches a template that the project overrides or a key it sets.
-- Run `tools/sync-renderer.sh` after a change to the renderer or the schema, then `tools/sync-renderer.sh --check`.
-- Run `tools/validate.sh`, which validates the marketplace and each plugin.
+  It renders every skill with the defaults, in each front end, and with each language layer.
+- Run `tools/validate.sh`, which validates the marketplace and the plugin.
 - Run `tools/install-check.sh`, which installs the plugins into a throwaway HOME and runs every skill's injection and every SessionStart hook.
 - CI runs these on the PR too, and the prose check of step 5, but run them here first: a fix costs less before the push.
 - Check the diff and the commit message against the `public-text` rule.

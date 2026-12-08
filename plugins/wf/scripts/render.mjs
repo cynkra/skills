@@ -17,14 +17,35 @@
 //   skill_file(rel) a file in the skill's directory, or "" if missing
 //   plugin_root    the plugin's directory, for its scripts
 //   project        the project profile: .claude/skill-config/project.yml,
-//                  checked against ../profile.schema.yml, defaults filled in
+//                  checked against ../profile.schema.yml, defaults filled in;
+//                  release.target "auto" is resolved from the language
+//   user           the user's config, ~/.config/claude-skills/user.yml (or
+//                  $CLAUDE_SKILLS_USER_CONFIG), checked against
+//                  ../user.schema.yml: facts about the machine
+//   frontend       where the session runs: desktop (the Claude desktop app),
+//                  cli (Claude Code in a terminal) or other, from
+//                  $CLAUDE_CODE_ENTRYPOINT unless user.frontend names one
+//   setup_dir      the setup layer for that front end, as "setup/desktop",
+//                  or "setup/default" when it has none of its own
+//   titles         whether the session can set its title: in the desktop
+//                  app, or with the user's stage_command
 // and one filter: home, which turns a leading ~ into $HOME for shell code.
+//
+// Templates include partials from ../layers (on the loader's path, after the
+// skill's directory and before the project's settings): lang/<language>/
+// for a language, release/<target>/ for a release target, setup/<frontend>/
+// for a front end. A layer that has no file for a spot is skipped with
+// `{% include ... ignore missing %}`.
 //
 // `render.mjs --rules <n>` renders the plugin's rules instead, for its
 // SessionStart hook: every rules/*.md.njk except those the profile turns
 // off (project.rules.off), packed into parts that stay under the hook's cap
 // of 10,000 characters, and prints part n as the hook's JSON. Part 0 prints
 // a summary of the parts, for tools/check-templates.mjs.
+//
+// The plugin's rules are rules/*.md.njk and each language layer's
+// layers/lang/<language>/rules/*.md.njk; a project whose profile names a
+// language with a layer gets only that language's, any other project all.
 //
 // A rule whose frontmatter has `paths:` (globs, as in .claude/rules) is
 // path-scoped instead: the SessionStart parts leave it out, and
@@ -44,9 +65,6 @@
 //
 // It never exits with an error, since a failing injection aborts the whole
 // skill: on any problem it prints the defaults, with a note that says why.
-//
-// The canonical copy is plugins/wf/scripts/render.mjs; every other
-// plugin carries an identical copy (tools/sync-renderer.sh).
 
 import fs from "node:fs";
 import os from "node:os";
@@ -67,6 +85,7 @@ const projectRules = rulesPart !== null && process.argv.includes("--project");
 const valueKey = mode === "--value" ? process.argv[3] || "" : null;
 const skillDir = rulesPart === null && valueKey === null ? fs.realpathSync(process.argv[2] || ".") : path.join(pluginRoot, "rules");
 const skill = rulesPart === null ? path.basename(skillDir) : "rules";
+const layersDir = path.join(pluginRoot, "layers");
 const templatePath = path.join(skillDir, "template.md.njk");
 
 function findSettingsDir() {
@@ -121,13 +140,37 @@ function fill(spec, v, where) {
   if (spec.type === "list" && spec.items) return v.map((x, i) => fill(spec.items, x, `${where}[${i}]`));
   return v;
 }
+// A language's default release target, for release.target "auto".
+const RELEASE_TARGETS = { r: "cran" };
 async function loadProfile() {
   let yaml;
   try { yaml = (await import("yaml")).default; } catch { profileProblems.push("the yaml package is not installed, so the profile is not read"); return {}; }
   const schema = loadYaml(yaml, path.join(pluginRoot, "profile.schema.yml"));
   if (!schema) { profileProblems.push("the plugin's profile.schema.yml is missing or broken, so the profile is not read"); return {}; }
   const values = settingsDir ? loadYaml(yaml, path.join(settingsDir, "project.yml")) || {} : {};
-  return fill({ type: "map", keys: schema }, values, "project");
+  const profile = fill({ type: "map", keys: schema }, values, "project") || {};
+  if (profile.release && profile.release.target === "auto") profile.release.target = RELEASE_TARGETS[profile.language] || "none";
+  return profile;
+}
+
+// The user's config: facts about the machine rather than the project. Its
+// problems join the profile's, named by file.
+const userFile = process.env.CLAUDE_SKILLS_USER_CONFIG || path.join(os.homedir(), ".config", "claude-skills", "user.yml");
+async function loadUser() {
+  let yaml;
+  try { yaml = (await import("yaml")).default; } catch { return {}; }
+  const schema = loadYaml(yaml, path.join(pluginRoot, "user.schema.yml"));
+  if (!schema) return {};
+  const values = loadYaml(yaml, userFile) || {};
+  return fill({ type: "map", keys: schema }, values, `user (${userFile})`) || {};
+}
+const FRONTENDS = { "claude-desktop": "desktop", cli: "cli" };
+async function loadSetup() {
+  context.user = (await loadUser()) || {};
+  const named = context.user.frontend;
+  context.frontend = named && named !== "auto" ? named : FRONTENDS[process.env.CLAUDE_CODE_ENTRYPOINT] || "other";
+  context.setup_dir = fs.existsSync(path.join(layersDir, "setup", context.frontend)) ? `setup/${context.frontend}` : "setup/default";
+  context.titles = context.frontend === "desktop" || Boolean(context.user.stage_command);
 }
 
 const readIn = (base) => (rel) => {
@@ -159,7 +202,8 @@ async function main() {
     return raw("The renderer's dependency (nunjucks) is not installed; this is the template unrendered. Treat each {% block %} as its default text.");
   }
   context.project = await loadProfile();
-  const env = (dirs) => new nunjucks.Environment(new nunjucks.FileSystemLoader(dirs), {
+  await loadSetup();
+  const env = (dirs) => new nunjucks.Environment(new nunjucks.FileSystemLoader([...dirs.slice(0, 1), layersDir, ...dirs.slice(1)]), {
     autoescape: false, throwOnUndefined: false, trimBlocks: true, lstripBlocks: true,
   }).addFilter("home", (s) => String(s ?? "").replace(/^~(?=\/|$)/, "$HOME"));
   const renderDefaults = () => env([skillDir]).render("template.md.njk", context);
@@ -184,7 +228,7 @@ async function main() {
 
 function noted(text) {
   if (!profileProblems.length) return text;
-  return `> The project profile, ${settingsDir ? path.join(settingsDir, "project.yml") : "project.yml"}, has problems; tell the user:\n` +
+  return `> The project profile, ${settingsDir ? path.join(settingsDir, "project.yml") : "project.yml"}, or the user config has problems; tell the user:\n` +
     profileProblems.map((p) => `> - ${p}`).join("\n") + `\n\n${text}`;
 }
 
@@ -215,20 +259,31 @@ const owner = projectRules ? "The project's" : `The ${pluginName} plugin's`;
 const markerPrefix = projectRules ? "project" : pluginName;
 const globRe = (g) => new RegExp("(^|/)" + g.split(/(\*\*\/|\*\*|\*|\?)/).map((t) =>
   t === "**/" ? "(?:.*/)?" : t === "**" ? ".*" : t === "*" ? "[^/]*" : t === "?" ? "[^/]" : t.replace(/[.+^${}()|[\]\\]/g, "\\$&")).join("") + "$");
+// The directories that hold this run's rules: the project's, or the
+// plugin's and its language layers' (see the top of this file).
+function ruleDirs() {
+  if (projectRules) return rulesDir && fs.existsSync(rulesDir) ? [rulesDir] : [];
+  const langRoot = path.join(layersDir, "lang");
+  const langs = fs.existsSync(langRoot) ? fs.readdirSync(langRoot).filter((l) => fs.existsSync(path.join(langRoot, l, "rules"))) : [];
+  const own = langs.includes(context.project.language) ? [context.project.language] : langs;
+  return [rulesDir, ...own.map((l) => path.join(langRoot, l, "rules"))].filter((d) => fs.existsSync(d));
+}
 async function loadRules() {
   const nunjucks = (await import("nunjucks")).default;
   const yaml = (await import("yaml")).default;
   context.project = await loadProfile();
-  if (!rulesDir || !fs.existsSync(rulesDir)) return [];
-  const env = new nunjucks.Environment(new nunjucks.FileSystemLoader([rulesDir]), {
+  await loadSetup();
+  const dirs = ruleDirs();
+  if (!dirs.length) return [];
+  const env = new nunjucks.Environment(new nunjucks.FileSystemLoader([...dirs, layersDir]), {
     autoescape: false, throwOnUndefined: false, trimBlocks: true, lstripBlocks: true,
   }).addFilter("home", (s) => String(s ?? "").replace(/^~(?=\/|$)/, "$HOME"));
   const off = new Set(projectRules ? [] : (context.project.rules && context.project.rules.off) || []);
   // The plugin's rules are templates; the project's may be plain Markdown too.
   const ext = (f) => f.endsWith(".md.njk") ? ".md.njk" : projectRules && f.endsWith(".md") ? ".md" : null;
-  return fs.readdirSync(rulesDir).filter((f) => !f.startsWith(".") && ext(f)).sort()
-    .map((f) => ({ file: f, name: f.slice(0, -ext(f).length) })).filter((r) => !off.has(r.name)).map(({ file, name }) => {
-      const src = fs.readFileSync(path.join(rulesDir, file), "utf8");
+  return dirs.flatMap((dir) => fs.readdirSync(dir).filter((f) => !f.startsWith(".") && ext(f)).sort().map((f) => ({ dir, file: f })))
+    .map(({ dir, file }) => ({ dir, file, name: file.slice(0, -ext(file).length) })).filter((r) => !off.has(r.name)).map(({ dir, file, name }) => {
+      const src = fs.readFileSync(path.join(dir, file), "utf8");
       const fm = src.match(/^---\n([\s\S]*?)\n---\n/);
       const paths = fm ? (yaml.parse(fm[1]) || {}).paths || [] : [];
       const body = fm ? src.slice(fm[0].length) : src;

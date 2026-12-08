@@ -1,0 +1,4 @@
+- **R started outside the task dir**: `.Rprofile` is not picked up.
+  Set `.libPaths()` explicitly, or `cd` into `<workspace>/.tasks/<id>/` before launching R.
+- **New baseline package after creation**: link it by hand,
+  `file.symlink("<baseline>/<pkg>", "<workspace>/.tasks/<id>/library/<pkg>")`.

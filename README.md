@@ -1,19 +1,21 @@
 # skills
 
-Claude Code plugins for working on code with an agent: a git and GitHub workflow, R package work, and two catalogues of habits that agents fall into, one for code and one for prose.
+A Claude Code plugin, `wf`, for working on code with an agent: a git and GitHub workflow, with what differs by language, release target and front end in layers that config picks, and two catalogues of habits that agents fall into, one for code and one for prose.
 
-| Plugin | Skills |
+| Skills | |
 |---|---|
-| `wf` | `commit`, `pr`, `merge`, `fix`, `review`, `report`; `audit`, which audits a repo, an issue or a PR's change for habits that assistants bring to code; `writing`, which checks prose against habits that make it hard to read; `contribute`, which takes a change to these skills from any project to this repo as a PR |
-| `r` | `work`, a task env for one or more R packages with a library of its own; `check`, an R package's tests, formatter, linter and spell check; `release`, a release to CRAN |
+| Workflow | `fix`, `work` (a task env of worktrees and scratch), `commit`, `check` (the package's tests, formatter, linter and spell check), `pr`, `review`, `merge`, `release`, `report` |
+| Habits | `audit`, which audits a repo, an issue or a PR's change for habits that assistants bring to code; `writing`, which checks prose against habits that make it hard to read |
+| These skills | `contribute`, which takes a change to these skills from any project to this repo as a PR |
 
 ## Install
 
 ```
 /plugin marketplace add <url of this repo>
 /plugin install wf@nbenn-skills
-/plugin install r@nbenn-skills
 ```
+
+An install that has the former `r` plugin removes it with `/plugin uninstall r@nbenn-skills`: its skills and rules are in `wf` now.
 
 Skills then appear namespaced, as `wf:commit`.
 They also work linked into a project's `.claude/skills/` by name, where they keep their bare names (`/commit`); the skills refer to each other by bare name for that reason.
@@ -36,6 +38,7 @@ commit:
 ```
 
 [`profile.schema.yml`](plugins/wf/profile.schema.yml) lists every key with its type, default and meaning.
+The key `language` picks the language layer, and `release.target` the release target (by default the language's, `cran` for R).
 When a skill loads, a small renderer (Node, nunjucks) fills the skill's template with these values, so the agent reads one skill written for the project.
 A key that is unknown or of the wrong type takes its default, and the skill says so.
 
@@ -52,21 +55,34 @@ Lint needs no install first: the `.lintr.R` loads the worktree itself.
 Data that a skill reads beyond that sits in `.claude/skill-config/<skill>/`: a project's own habits for `/audit`, and what it counts as not one of the general ones, which `/review` and `/fix` audit against too.
 Without settings, each skill uses defaults that detect what they can from the repo.
 
+## Layers
+
+What differs by language, release target or front end lives in `plugins/wf/layers/`, as partials that the skills' templates include:
+
+| Layer | Picked by | Holds |
+|---|---|---|
+| `lang/<language>/` | `language` in the profile | the task env's provisioning (`env.R` for R's task library), the `check` gates, the language's parts of `work`, `fix`, `merge` and `review`, and its path-scoped rules |
+| `release/<target>/` | `release.target` in the profile | the target's body of each `release` phase, its checklist and references |
+| `setup/<frontend>/` | the front end, detected from `$CLAUDE_CODE_ENTRYPOINT` | how the session sets its title and links a file; `setup/default/` serves a front end without its own |
+
+Facts about the machine rather than the project go in a user config, `~/.config/claude-skills/user.yml`, which [`user.schema.yml`](plugins/wf/user.schema.yml) describes: the front end, if detection gets it wrong, and `stage_command`, a command that sets the session's title outside the desktop app.
+
 ## Rules
 
 The `wf` plugin also carries rules: how to write for people and for GitHub, how to reason about premises and recommendations, how to watch CI, when to re-check for duplicate issues, what may go into public text, and how to stay inside one's own task env.
 Its SessionStart hook loads them into every session, and again after `/clear` and compaction, so they hold outside the skills too.
-They are templates in `plugins/<plugin>/rules/`, rendered with the project profile; a project turns one off with `rules: {off: [<name>]}`.
+They are templates in `plugins/wf/rules/`, rendered with the project profile; a project turns one off with `rules: {off: [<name>]}`.
 
 A rule with `paths:` in its frontmatter loads only when a tool first reads or edits a matching file, once per session.
-The `r` plugin's rules work this way: R code style, documentation and tests, and roxygen, for `.R`, `.Rd`, `NAMESPACE` and `DESCRIPTION` files.
+The language layers' rules work this way: for R, code style, documentation and tests, and roxygen, for `.R`, `.Rd`, `NAMESPACE` and `DESCRIPTION` files.
+A project whose profile names a language gets only that language's rules; any other project gets every layer's.
 
 A project's own rules go in `.claude/skill-config/rules/`, as Markdown (`<name>.md`) or as templates that read the profile (`<name>.md.njk`), with `paths:` where they apply to some files only.
 The `wf` plugin loads them the same way, so they also hold in a session started in a repo below the project, where Claude Code would not read the project's `.claude/rules/`.
 
 ## Hooks
 
-Besides the rules, the plugins' hooks:
+Besides the rules, the plugin's hooks:
 
 - block commands that hit other sessions' processes (`pkill -f`, `killall`, killing by port) or rewrite pushed history (`git push --force`; `--force-with-lease` asks), and name the safer command;
 - refuse edits to `.Rd` files and `NAMESPACE` that roxygen generated, pointing to the roxygen comment in `R/`;
@@ -92,15 +108,18 @@ The `contribute` skill takes an accepted habit to this repo as a PR.
 ## Layout
 
 ```
-.claude-plugin/marketplace.json   catalogue of the plugins below
-plugins/<plugin>/
-  .claude-plugin/plugin.json      name, version
+.claude-plugin/marketplace.json   catalogue of the plugin below
+plugins/wf/
+  .claude-plugin/plugin.json      name, description
   skills/<skill>/SKILL.md         one skill per directory
   skills/<skill>/references/      loaded on demand
   skills/<skill>/scripts/         deterministic helpers, called via ${CLAUDE_SKILL_DIR}
+  layers/<kind>/<name>/           partials and files of a language, release target or front end
   rules/<name>.md.njk             rules, loaded by the plugin's hooks
   hooks/hooks.json                the hooks (rules, guards, compaction)
   scripts/                        the renderer, the guards and helpers the rules name
+  profile.schema.yml              the project profile's keys
+  user.schema.yml                 the user config's keys
 ```
 
 ## Checks
@@ -109,12 +128,11 @@ CI runs these on every PR and every push to main; run them locally before pushin
 
 ```
 node tools/check-templates.mjs
-tools/sync-renderer.sh --check
 tools/validate.sh
 tools/install-check.sh
 ```
 
-The script `tools/validate.sh` runs `claude plugin validate` on the marketplace and each plugin and fails on any warning but the missing version, which the plugins leave out on purpose.
+The script `tools/validate.sh` runs `claude plugin validate` on the marketplace and the plugin and fails on any warning but the missing version, which the plugins leave out on purpose.
 In the merge queue, each PR also gets a prose check of the lines it adds and of its commit messages (the `prose` job in `.github/workflows/check.yml`).
 
 ## License

@@ -286,9 +286,12 @@ The catalogue covers most of what sessions show by now, so most look-backs find 
 {% endblock %}
 
 {% block session_title %}
+{% if titles %}
 ## Session title
 
-If the environment has `~/.claude/scripts/session-stage.py`, set the session's stage with it, as `"Audit <pkg> <id>: reading"` while the subtasks read.
+{% set stage = "Audit <pkg> <id>: reading" %}
+{% include setup_dir + "/stage.njk" %}
+That is the stage while the subtasks read.
 Then `findings?` once the findings are listed, which waits on the user to pick what to file, and `filed` once the issues are posted.
-See `~/.claude/rules/session-titles.md`.
+{% endif %}
 {% endblock %}
