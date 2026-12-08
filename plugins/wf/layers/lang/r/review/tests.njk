@@ -1,0 +1,1 @@
+  Run the tests in R from the task root, so that the task library applies, with `testthat::test_local("<checkout>")`, not `pkgload::load_all()` with `testthat::test_dir()`, which strips the package context and breaks namespace-aware code paths.

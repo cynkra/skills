@@ -1,0 +1,18 @@
+Read [prepare.md]({{ plugin_root }}/layers/release/cran/references/prepare.md) before the first edit; it holds the order and the commands.
+In outline:
+
+1. Pull `main` again, then create the env keyed to the issue, `<n>-release`, with `/work create` and `/work add`.
+2. Set the version and the NEWS heading first, on the clean branch.
+3. Make `DESCRIPTION` CRAN-clean: drop `Remotes:`, raise floors.
+4. Add the build ignores a worktree needs (`.git`, `CRAN-SUBMISSION`).
+5. Audit and compact the unreleased NEWS section: [news.md]({{ plugin_root }}/layers/release/cran/references/news.md).
+6. Update `cran-comments.md` and run the checks: [checks.md]({{ plugin_root }}/layers/release/cran/references/checks.md).
+7. Check reverse dependencies against what CRAN ships: [revdeps.md]({{ plugin_root }}/layers/release/cran/references/revdeps.md).
+8. Run `/commit` and `/pr`, label the PR `release`, and once CI is green, make one win-builder upload.
+
+**Until CRAN accepts, stop when CI goes green: the merge waits for CRAN.**
+`/commit` and `/pr` are yours to run; `/merge` is not. Report the green checks, say the PR is ready, and stop.
+Nothing but CRAN's acceptance makes the merge possible, not green CI and not a go-ahead, and acceptance only makes it possible: the merge still waits for the user to ask for that PR.
+So never ask whether to merge: before acceptance the answer is no, and after it section 6 hands the merge to the user.
+Merging early is wrong, not just premature: the branch is what section 4 submits from, and a merge before CRAN answers forfeits the resubmission path that keeps a round trip to one PR.
+

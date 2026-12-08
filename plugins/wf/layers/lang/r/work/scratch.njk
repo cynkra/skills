@@ -1,0 +1,12 @@
+
+R started from the task root, and its child processes (callr, pak, chromote's Chromium), keep their temp files there through the env's `TMPDIR`; other tools need it set by hand:
+
+```bash
+SCRATCH="$HOME/projects/.tasks/<id>/scratch"
+mkdir -p "$SCRATCH"          # envs created before scratch/ existed lack it
+mktemp -d -p "$SCRATCH"      # throwaway directories
+R_USER_CACHE_DIR="$(mktemp -d -p "$SCRATCH")" Rscript …   # pak with a cold cache
+TMPDIR="$SCRATCH" quarto render …   # any other tool that writes temp files
+```
+
+Why `TMPDIR` goes through a short link in `/tmp`, and how to retrofit an env created before `.Renviron` existed: [scratch.md]({{ plugin_root }}/layers/lang/r/work/scratch.md).

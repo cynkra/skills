@@ -95,13 +95,13 @@ git branch --set-upstream-to=origin/{head_ref}
 
 If `/work add` fails because a local branch of that name exists already, delete it in the main checkout with `git branch -D {head_ref}` once it holds nothing the PR's branch lacks.
 
-Run tooling as `/work` says for its env (for an R package, from the task root, so that the task library applies).
+Run tooling as `/work` says for its env.
 Then:
 
 - Install or refresh dependencies if needed, into the env.
 - Run the project's test suite, or at least the tests the PR touches.
   A failing test on the head branch is the single highest-signal finding you can report.
-  For an R package, use `testthat::test_local("<checkout>")`, not `pkgload::load_all()` with `testthat::test_dir()`, which strips the package context and breaks namespace-aware code paths.
+{% include "lang/" + project.language + "/review/tests.njk" ignore missing %}
 - To show that a new test catches the bug it claims to, unpack the base commit the same way (into `$SCRATCH/base`), copy the PR's test file in, and run it there: it should fail.
 - For **UI or frontend changes**, run the base and the head, and exercise the changed feature in a browser.
 {% if project.ui_check %}
@@ -157,8 +157,8 @@ A PR that changes no code gets only this check, and no audit.
 Style nits and naming preferences are fine to include but should not be the bulk of the review.
 
 Present the analysis to the user as a plain text response first.
-Point to code with `file://` links and a line fragment, as `~/.claude/rules/chat-output.md` describes, so they can click through.
-Put the screenshots of section 3 next to the findings they show, linked as `file://` URIs, and give the preview URLs as autolinks, in angle brackets.
+Point to code with {% include setup_dir + "/link.njk" %}, so they can click through.
+Put the screenshots of section 3 next to the findings they show, linked the same way, and give the preview URLs as autolinks, in angle brackets.
 Do not draft API payloads at this stage: the user may want to discuss findings, drop some, add others, before anything goes to GitHub.
 
 In a repo someone else maintains, write each finding as an observation and its evidence: do not rank findings as blocking or non-blocking, and do not lean towards requesting changes.
@@ -274,11 +274,13 @@ An env the session already had open stays, and its own `/work clean` removes the
 {% endblock %}
 
 {% block session_title %}
+{% if titles %}
 ## Session title
 
-    ~/.claude/scripts/session-stage.py "Review <repo>#<pr>: reading"
+{% set stage = "Review <repo>#<pr>: reading" %}
+{% include setup_dir + "/stage.njk" %}
 
-Then `mode?` while the user picks the mode, and `comments drafted` when the payload, or a take-over's comment, is ready for approval: both mark the conversation as needing the user before anything is posted.
+Then `mode?` while the user picks the mode, and `comments drafted` when the payload, or a take-over's comment, is ready for approval: both wait on the user before anything is posted.
 A take-over runs `fixing` and `CI running` in between.
-See `~/.claude/rules/session-titles.md`.
+{% endif %}
 {% endblock %}

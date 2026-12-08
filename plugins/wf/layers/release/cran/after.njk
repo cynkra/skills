@@ -1,0 +1,16 @@
+The user reports the acceptance, or says the package is out and asks you to check; then confirm CRAN serves `$NEW_VERSION`.
+Read [accepted.md]({{ plugin_root }}/layers/release/cran/references/accepted.md) and run its fixed sequence, with `SCRIPTS={{ plugin_root }}/scripts`:
+
+1. Tag and release with `usethis::use_github_release()` from the work env, **before** merging, while `CRAN-SUBMISSION` is still there.
+2. Verify the tag and release; join the release body's lines.
+3. Commit the next patch under a `(development version)` heading to the prep PR, and push.
+4. Report the tag and the bump's green CI, then wait for the user to run `/merge`.
+5. Clean the env with `/work clean` once the merge has landed, without asking.
+6. A few days later, the CRAN landing page: flavours and "Additional issues".
+
+Acceptance and `/release` authorise all of it except the merge, which waits for the user's request as every merge does.
+The only other stops are the ones a step makes on its own: a red check, a conflict, a worktree holding unpushed work.
+{% if project.pins == "need_reason" %}
+
+A development pin that gate 2 had you drop stays dropped under the `upstream-pins` rule; restoring one is a PR of its own that names the reason.
+{% endif %}

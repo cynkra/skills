@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Renders every templated skill (plugins/*/skills/*/template.md.njk) with the
-// defaults and with each project's settings, and fails on what would go wrong
+// defaults, with a profile for each language layer, in each front end that
+// has a setup layer, and with each project's settings, and fails on what would go wrong
 // in a session: an override that is not applied, an unknown block, a leftover
 // template tag, a rendered skill above the size limit, a renderer that does
 // not run. It renders each plugin's rules (plugins/*/rules/) the same way, as
@@ -19,6 +20,22 @@ import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const settings = process.argv.slice(2).map((d) => path.resolve(d));
+// The variants besides each project's settings: the defaults in each front
+// end, and one profile per language layer, with a user config that names a
+// stage command, so that every layer renders at least once.
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "check-templates-"));
+const userConfig = path.join(tmpRoot, "user.yml");
+fs.writeFileSync(userConfig, "stage_command: ~/bin/session-stage\n");
+const langs = fs.readdirSync(path.join(root, "plugins")).flatMap((p) => {
+  const d = path.join(root, "plugins", p, "layers", "lang");
+  return fs.existsSync(d) ? fs.readdirSync(d).filter((l) => l !== "other") : [];
+});
+const variants = [
+  { name: "defaults", entry: "cli" },
+  { name: "desktop", entry: "claude-desktop" },
+  ...[...new Set(langs)].map((l) => ({ name: `lang-${l}`, entry: "cli", profile: `language: ${l}\n`, user: userConfig })),
+  ...settings.map((dir, i) => ({ name: `project-${i + 1}-${dir.split(path.sep).filter((c) => !["", "skill-config", ".claude", "claude", "files"].includes(c)).pop()}`, entry: "cli", dir })),
+];
 const skills = fs.readdirSync(path.join(root, "plugins")).flatMap((p) => {
   const sk = path.join(root, "plugins", p, "skills");
   return fs.existsSync(sk) ? fs.readdirSync(sk).map((s) => path.join(sk, s)) : [];
@@ -27,16 +44,18 @@ const skills = fs.readdirSync(path.join(root, "plugins")).flatMap((p) => {
 const rulePlugins = fs.readdirSync(path.join(root, "plugins")).filter((p) => fs.existsSync(path.join(root, "plugins", p, "rules")));
 
 let failed = 0;
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "check-templates-"));
-for (const dir of [null, ...settings]) {
-  const cwd = path.join(tmp, dir ? dir.split(path.sep).filter((c) => !["", "skill-config", ".claude", "claude", "files"].includes(c)).pop() : "defaults");
+const tmp = tmpRoot;
+for (const { name: variant, entry, profile, user, dir } of variants) {
+  const cwd = path.join(tmp, variant);
   fs.mkdirSync(path.join(cwd, ".claude"), { recursive: true });
   if (dir && !fs.existsSync(path.join(cwd, ".claude", "skill-config"))) fs.symlinkSync(dir, path.join(cwd, ".claude", "skill-config"));
+  if (profile) { fs.mkdirSync(path.join(cwd, ".claude", "skill-config"), { recursive: true }); fs.writeFileSync(path.join(cwd, ".claude", "skill-config", "project.yml"), profile); }
+  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: entry, CLAUDE_SKILLS_USER_CONFIG: user || path.join(tmp, "no-user.yml") };
   for (const sk of skills) {
     const name = path.basename(sk);
     const script = path.join(sk, "..", "..", "scripts", "render-skill.sh");
     let out;
-    try { out = execFileSync(script, [sk], { cwd, encoding: "utf8" }); }
+    try { out = execFileSync(script, [sk], { cwd, env, encoding: "utf8" }); }
     catch (e) { out = `RENDER FAILED: ${e.message}`; }
     const problems = [];
     if (/RENDER FAILED|could not run|unrendered|renderer failed|template failed/.test(out)) problems.push("renderer did not run");
@@ -59,7 +78,7 @@ for (const dir of [null, ...settings]) {
   for (const { plugin, flags, rulesDir, name } of sources) {
     const project = flags.length > 0;
     const render = path.join(root, "plugins", plugin, "scripts", "render.mjs");
-    const run = (n) => { try { return execFileSync("node", [render, "--rules", String(n), ...flags], { cwd, encoding: "utf8" }); } catch (e) { return `ERROR: ${e.message}`; } };
+    const run = (n) => { try { return execFileSync("node", [render, "--rules", String(n), ...flags], { cwd, env, encoding: "utf8" }); } catch (e) { return `ERROR: ${e.message}`; } };
     const summary = run(0);
     const problems = [];
     if (/ERROR/.test(summary)) problems.push(summary.trim().slice(0, 200));
@@ -86,8 +105,10 @@ for (const dir of [null, ...settings]) {
     }
     // Path-scoped parts: one file per glob, as the PostToolUse hook gets it,
     // in a session of its own so that the once-per-session markers start empty.
-    const probes = new Set(fs.readdirSync(rulesDir).filter((f) => !f.startsWith(".")).flatMap((f) => {
-      const fm = fs.readFileSync(path.join(rulesDir, f), "utf8").match(/^---\n([\s\S]*?)\n---/);
+    // The plugin's rules include its language layers'.
+    const langRules = project ? [] : (() => { const d = path.join(root, "plugins", plugin, "layers", "lang"); return fs.existsSync(d) ? fs.readdirSync(d).map((l) => path.join(d, l, "rules")).filter((r) => fs.existsSync(r)) : []; })();
+    const probes = new Set([rulesDir, ...langRules].flatMap((rd) => fs.readdirSync(rd).filter((f) => !f.startsWith(".")).map((f) => path.join(rd, f))).flatMap((f) => {
+      const fm = fs.readFileSync(f, "utf8").match(/^---\n([\s\S]*?)\n---/);
       return fm ? [...fm[1].matchAll(/^\s*-\s*["']?([^"'\n]+)/gm)].map((g) => g[1].replace(/\*\*\//g, "").replace(/[*?]/g, "x")) : [];
     }));
     const seen = new Set();
@@ -95,7 +116,7 @@ for (const dir of [null, ...settings]) {
       for (let n = 1; n <= pathParts.length; n++) {
         const session = `check-templates-${process.pid}-${path.basename(cwd)}-${file.replace(/\W/g, "_")}-${n}`;
         let out;
-        try { out = execFileSync("node", [render, "--path-rules", String(n), ...flags], { cwd, encoding: "utf8", input: JSON.stringify({ session_id: session, tool_input: { file_path: path.join(cwd, file) } }) }); }
+        try { out = execFileSync("node", [render, "--path-rules", String(n), ...flags], { cwd, env, encoding: "utf8", input: JSON.stringify({ session_id: session, tool_input: { file_path: path.join(cwd, file) } }) }); }
         catch (e) { out = `ERROR: ${e.message}`; }
         fs.rmSync(path.join(os.tmpdir(), "claude-path-rules", session), { recursive: true, force: true });
         if (!out.trim()) continue;

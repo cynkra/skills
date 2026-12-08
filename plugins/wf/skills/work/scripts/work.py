@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Task envs for /work: git worktrees per repo, a scratch directory and a
+manifest, under <workspace>/.tasks/<id>/. Usage:
+
+  python3 work.py [--lang <language>] create <id> [<spec>]
+  python3 work.py [--lang <language>] add <id> <repo> <branch> [<base>]
+  python3 work.py list
+  python3 work.py [--lang <language>] info <id>
+  python3 work.py [--lang <language>] continue <id>
+  python3 work.py finish <id>
+  python3 work.py [--lang <language>] clean <id>
+
+The workspace is $WORK_WORKSPACE, else ~/projects; each repo's main checkout
+is <workspace>/<repo>. With --lang, the language layer's env hook
+(layers/lang/<language>/env.*, if there is one) provisions the env after
+create, describes it in info and continue, and names its own removals in
+clean: `env <setup|describe|clean> <task dir>`, run with Rscript for .R,
+python3 for .py and sh for .sh. Its output goes to the user as it is.
+The env records its language in the manifest at create, and the later
+subcommands take it from there over --lang; an env from before that record,
+with an R library or .Renviron, counts as R.
+
+Only create, add and finish write, and only into the env. The clean
+subcommand prints the removal commands for the caller to run; it removes
+nothing.
+"""
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+LAYERS = os.path.join(HERE, "..", "..", "..", "layers", "lang")
+WORKSPACE = os.environ.get("WORK_WORKSPACE") or os.path.expanduser("~/projects")
+TASKS = os.path.join(WORKSPACE, ".tasks")
+
+
+def die(msg):
+    sys.exit(msg)
+
+
+def task_dir(env_id):
+    return os.path.join(TASKS, env_id)
+
+
+def existing(env_id):
+    d = task_dir(env_id)
+    if not os.path.isdir(d):
+        die(f"Work environment '{env_id}' does not exist at {d}")
+    return d
+
+
+def read_manifest(d):
+    with open(os.path.join(d, "manifest.json"), encoding="utf-8") as f:
+        m = json.load(f)
+    # R's jsonlite wrote an empty packages map as [].
+    if not isinstance(m.get("packages"), dict):
+        m["packages"] = {}
+    return m
+
+
+def write_manifest(d, m):
+    with open(os.path.join(d, "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(m, f, indent=2)
+        f.write("\n")
+
+
+def run(args, cwd=None):
+    """Runs a command; returns (exit status, stdout lines)."""
+    try:
+        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    except OSError:
+        return 127, []
+    return p.returncode, p.stdout.splitlines()
+
+
+def git(d, *args):
+    return run(["git", "-C", d, *args])
+
+
+def env_hook(lang):
+    """The language layer's env hook, as a command prefix, or None."""
+    if not lang:
+        return None
+    d = os.path.join(LAYERS, lang)
+    for ext, runner in ((".R", "Rscript"), (".py", "python3"), (".sh", "sh")):
+        f = os.path.join(d, "env" + ext)
+        if os.path.isfile(f):
+            return [runner, os.path.realpath(f)]
+    return None
+
+
+def hook(lang, action, d):
+    """Runs the env hook; its output passes through. Returns its exit status."""
+    cmd = env_hook(lang)
+    if not cmd:
+        return 0
+    sys.stdout.flush()
+    try:
+        return subprocess.run([*cmd, action, d]).returncode
+    except OSError as e:
+        print(f"  (the {lang} layer's env hook could not run: {e.strerror}: {cmd[0]})")
+        return 127
+
+
+def env_lang(d, m, lang):
+    """The env's language: the manifest's, else an R env's by its files, else --lang."""
+    if "language" in m:
+        return m["language"]
+    if os.path.isdir(os.path.join(d, "library")) or os.path.isfile(os.path.join(d, ".Renviron")):
+        return "r"
+    return lang
+
+
+def repo_slug(repo_dir):
+    status, out = git(repo_dir, "remote", "get-url", "origin")
+    if status or not out:
+        return None
+    m = re.search(r"github\.com[:/](.*?)(\.git)?$", out[0].strip())
+    return m.group(1) if m else None
+
+
+def pr_for_branch(slug, branch):
+    if not slug:
+        return None
+    status, out = run(["gh", "pr", "list", "--repo", slug, "--head", branch, "--state", "all",
+                       "--json", "number,state,url,body", "--limit", "1"])
+    if status or not out:
+        return None
+    prs = json.loads("\n".join(out))
+    return prs[0] if prs else None
+
+
+def closing_issues(body):
+    refs = re.findall(r"(?i)\b(?:close|fix|resolve)[a-z]* #(\d+)", body or "")
+    return list(dict.fromkeys(refs))
+
+
+def issue_state(slug, number):
+    status, out = run(["gh", "issue", "view", number, "--repo", slug, "--json", "state", "--jq", ".state"])
+    return out[0] if not status and out else "UNKNOWN"
+
+
+def default_branch(d):
+    status, out = git(d, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    return out[0].removeprefix("origin/") if not status and out else "main"
+
+
+def uncommitted(wt):
+    status, out = git(wt, "status", "--porcelain")
+    return len(out) if not status else 0
+
+
+def unpushed(wt):
+    """Commits ahead of the upstream, or None without one."""
+    status, out = git(wt, "rev-list", "--count", "@{u}..HEAD")
+    return int(out[0]) if not status and out else None
+
+
+def create(args, lang):
+    if not args:
+        die("Usage: work.py create <id> [<spec>]")
+    env_id, spec = args[0], args[1] if len(args) > 1 else None
+    d = task_dir(env_id)
+    if os.path.isdir(d):
+        die(f"Work environment '{env_id}' already exists at {d}. It belongs to the session that "
+            "created it: adopting it needs explicit operator approval, so ask the user before touching it.")
+    # A spec is a URL, recorded as given, or a local path, recorded absolute.
+    if spec and not re.match(r"^[a-z]+://", spec):
+        if not os.path.exists(spec):
+            die(f"Spec path does not exist: {spec}")
+        spec = os.path.realpath(spec)
+    for sub in ("worktrees", "scratch"):
+        os.makedirs(os.path.join(d, sub))
+    write_manifest(d, {
+        "id": env_id,
+        "created": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "status": "active",
+        "spec": spec,
+        "language": lang,
+        "packages": {},
+    })
+    print(f"Work environment '{env_id}' created at {d}")
+    if spec:
+        print(f"Linked spec: {spec}")
+    if hook(lang, "setup", d):
+        die(f"The {lang} layer could not provision the env; it is created without it.")
+
+
+def add(args, lang):
+    if len(args) < 3:
+        die("Usage: work.py add <id> <repo> <branch> [<base>]")
+    env_id, repo, branch = args[:3]
+    base = args[3] if len(args) > 3 else None
+    d = existing(env_id)
+    repo_dir = os.path.join(WORKSPACE, repo)
+    wt = os.path.join(d, "worktrees", repo)
+    if not os.path.exists(os.path.join(repo_dir, ".git")):
+        die(f"'{repo}' is not a git repo at {repo_dir}")
+    if os.path.isdir(wt):
+        die(f"'{repo}' is already in work environment '{env_id}'")
+    if base is None:
+        cmd = ["worktree", "add", wt, "-b", branch]
+    else:
+        start = f"origin/{base}"
+        if git(repo_dir, "rev-parse", "--verify", "--quiet", start)[0]:
+            die(f"'{start}' not found in {repo_dir}; fetch origin first")
+        cmd = ["worktree", "add", "--no-track", "-b", branch, wt, start]
+    status = subprocess.run(["git", "-C", repo_dir, *cmd]).returncode
+    if status:
+        die(f"git worktree add failed (exit {status}); manifest not updated")
+    if base is not None:
+        git(repo_dir, "config", f"branch.{branch}.gh-merge-base", base)
+    m = read_manifest(d)
+    m["packages"][repo] = {"branch": branch, **({"base": base} if base else {})}
+    write_manifest(d, m)
+    print(f"Added '{repo}' to work environment '{env_id}' on branch '{branch}'"
+          + (f", from '{base}', which its PR targets" if base else ""))
+    print(f"Worktree: {wt}")
+
+
+def list_envs(args, lang):
+    rows = []
+    if os.path.isdir(TASKS):
+        for name in sorted(os.listdir(TASKS)):
+            f = os.path.join(TASKS, name, "manifest.json")
+            if os.path.isfile(f):
+                m = read_manifest(os.path.dirname(f))
+                rows.append((m.get("id", name), m.get("status", ""), ", ".join(m["packages"]) or "(none)"))
+    if not rows:
+        print("No work environments.")
+        return
+    rows.insert(0, ("ID", "Status", "Packages"))
+    w = [max(len(r[i]) for r in rows) for i in range(2)]
+    for r in rows:
+        print(f"{r[0]:<{w[0]}}  {r[1]:<{w[1]}}  {r[2]}")
+
+
+def header(m, d, lang):
+    print(f"Status:  {m.get('status')}")
+    print(f"Created: {m.get('created')}")
+    print(f"Spec:    {m.get('spec') or '(none)'}")
+    print(f"Scratch: {os.path.join(d, 'scratch')}")
+    hook(lang, "describe", d)
+    print()
+
+
+def info(args, lang):
+    if not args:
+        die("Usage: work.py info <id>")
+    d = existing(args[0])
+    m = read_manifest(d)
+    lang = env_lang(d, m, lang)
+    print(f"Work:    {m.get('id')}")
+    header(m, d, lang)
+    if not m["packages"]:
+        print("No repos added yet.")
+        return
+    print("Repos:")
+    for repo, i in m["packages"].items():
+        print(f"  {repo}: branch={i['branch']}" + (f" base={i['base']}" if i.get("base") else ""))
+        print(f"    worktree: {os.path.join(d, 'worktrees', repo)}")
+
+
+def next_step(dirty, has_commits, ahead, pr):
+    if dirty:
+        return "edits in progress -> /commit when ready"
+    if pr:
+        if pr["state"] == "MERGED":
+            return "PR merged -> 'work finish' then 'work clean'"
+        return "PR open -> check CI, address review; merge only when asked"
+    if ahead or has_commits:
+        return "commits present, no PR -> /pr to push and open"
+    return "clean worktree, no commits yet -> implement"
+
+
+def resume(args, lang):
+    if not args:
+        die("Usage: work.py continue <id>")
+    env_id = args[0]
+    d = existing(env_id)
+    m = read_manifest(d)
+    lang = env_lang(d, m, lang)
+    print(f"Resuming work environment: {m.get('id')}")
+    header(m, d, lang)
+    if not m["packages"]:
+        print("No repos added yet.")
+        print(f"Next: 'work add {env_id} <repo> <branch>'.")
+        return
+    for repo, i in m["packages"].items():
+        repo_dir = os.path.join(WORKSPACE, repo)
+        wt = os.path.join(d, "worktrees", repo)
+        print(f"--- {repo} (branch: {i['branch']}" + (f", base: {i['base']}" if i.get("base") else "") + ") ---")
+        print(f"  worktree: {wt}")
+        if not os.path.isdir(wt):
+            print(f"  worktree MISSING -- re-add with 'work add {env_id} {repo} {i['branch']}"
+                  + (f" {i['base']}" if i.get("base") else "") + "' or investigate")
+            print()
+            continue
+        dirty = uncommitted(wt)
+        if dirty:
+            print(f"  uncommitted changes ({dirty} file(s))")
+        ahead = unpushed(wt)
+        if ahead is None:
+            print("  no upstream set")
+        elif ahead:
+            print(f"  {ahead} unpushed commit(s)")
+        since = f"origin/{i['base']}" if i.get("base") else default_branch(repo_dir)
+        status, out = git(wt, "rev-list", "--count", f"{since}..HEAD")
+        has_commits = not status and bool(out) and out[0] != "0"
+        pr = pr_for_branch(repo_slug(repo_dir), i["branch"])
+        print(f"  PR #{pr['number']} {pr['state']} {pr['url']}" if pr else f"  no PR found for branch {i['branch']}")
+        print(f"  next: {next_step(dirty, has_commits, ahead, pr)}")
+        print()
+    print("---")
+    print("cd into a worktree above, re-read the issue / spec for intent,")
+    print("then resume at the indicated step.")
+
+
+def finish(args, lang):
+    if not args:
+        die("Usage: work.py finish <id>")
+    env_id = args[0]
+    d = existing(env_id)
+    m = read_manifest(d)
+    print(f"Work environment: {env_id}")
+    print()
+    done = bool(m["packages"])
+    for repo, i in m["packages"].items():
+        wt = os.path.join(d, "worktrees", repo)
+        print(f"--- {repo} (branch: {i['branch']}) ---")
+        if not os.path.isdir(wt):
+            print(f"  worktree missing at {wt}")
+            done = False
+            print()
+            continue
+        dirty = uncommitted(wt)
+        if dirty:
+            print(f"  uncommitted changes ({dirty} file(s))")
+            done = False
+        ahead = unpushed(wt)
+        if ahead is None:
+            print("  no upstream set")
+            done = False
+        elif ahead:
+            print(f"  {ahead} unpushed commit(s)")
+            done = False
+        pr = pr_for_branch(repo_slug(os.path.join(WORKSPACE, repo)), i["branch"])
+        if pr:
+            print(f"  PR #{pr['number']} {pr['state']} {pr['url']}")
+            done = done and pr["state"] == "MERGED"
+        else:
+            print(f"  no PR found for branch {i['branch']}")
+            done = False
+        print()
+    print("---")
+    if done:
+        m["status"] = "completed"
+        write_manifest(d, m)
+        print("All PRs merged. Manifest status set to 'completed'.")
+        print(f"Run 'work clean {env_id}' to remove worktrees and the task dir.")
+    else:
+        print("Not all repos are ready. See per-repo status above.")
+
+
+def clean(args, lang):
+    if not args:
+        die("Usage: work.py clean <id>")
+    env_id = args[0]
+    d = existing(env_id)
+    m = read_manifest(d)
+    lang = env_lang(d, m, lang)
+    print(f"Work environment: {env_id}")
+    print()
+    to_close = []
+    for repo, i in m["packages"].items():
+        wt = os.path.join(d, "worktrees", repo)
+        print(f"--- {repo} (branch: {i['branch']}) ---")
+        slug = repo_slug(os.path.join(WORKSPACE, repo))
+        pr = pr_for_branch(slug, i["branch"])
+        print(f"  PR #{pr['number']} {pr['state']}" if pr else f"  no PR found for branch {i['branch']}")
+        # A merge closes the issues its trailers name only if GitHub linked
+        # them, and GitHub has silently stopped linking them before.
+        if pr and pr["state"] == "MERGED":
+            for n in closing_issues(pr.get("body")):
+                state = issue_state(slug, n)
+                print(f"  issue #{n} {state}")
+                if state == "OPEN":
+                    to_close.append(f"gh issue close {n} --repo {slug} --reason completed "
+                                    f"--comment 'Fixed by #{pr['number']}.'")
+        if not os.path.isdir(wt):
+            print(f"  worktree missing at {wt}")
+            print()
+            continue
+        dirty = uncommitted(wt)
+        if dirty:
+            print(f"  uncommitted changes ({dirty} file(s))")
+        ahead = unpushed(wt)
+        if ahead is None:
+            print("  no upstream set — cannot check unpushed commits")
+        elif ahead:
+            print(f"  {ahead} unpushed commit(s)")
+        print()
+    if to_close:
+        print("---")
+        print("Issues a merged PR left open (close them before removing):")
+        print()
+        for c in to_close:
+            print(f"  {c}")
+        print()
+    print("---")
+    print("Removal commands (run after confirming with the user):")
+    print()
+    for repo in m["packages"]:
+        print(f"  git -C {os.path.join(WORKSPACE, repo)} worktree remove {os.path.join(d, 'worktrees', repo)}")
+    hook(lang, "clean", d)
+    print(f"  rm -rf {d}")
+
+
+COMMANDS = {"create": create, "add": add, "list": list_envs, "info": info,
+            "continue": resume, "finish": finish, "clean": clean}
+
+
+def main(argv):
+    lang = None
+    if argv[:1] == ["--lang"]:
+        if len(argv) < 2:
+            die("--lang needs a language")
+        lang, argv = argv[1], argv[2:]
+    if not argv or argv[0] not in COMMANDS:
+        die("Usage: work.py [--lang <language>] <" + "|".join(COMMANDS) + "> [args...]")
+    COMMANDS[argv[0]](argv[1:], lang)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

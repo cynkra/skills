@@ -1,0 +1,18 @@
+
+In R, such a package installs straight into the task library, from the task root:
+
+```r
+pak::pkg_install("<owner>/<pkg>@<branch>", dependencies = FALSE)
+```
+
+Pass `dependencies = FALSE` on purpose: a branch's `Remotes:` would otherwise overwrite packages already built into the task library, the one this task develops included.
+A branch not pushed yet, a transitive dev pin, and making a downstream package *resolve* against the branch (`Remotes:` pins, pak's "dependency conflict") are in [dependencies.md]({{ plugin_root }}/layers/lang/r/work/dependencies.md).
+{% if project.pins == "need_reason" %}
+Read it before concluding from a pak conflict that an upstream PR must merge first: that conclusion is almost always wrong.
+
+This workspace develops and tests against the CRAN release of every dependency, as the `upstream-pins` rule sets out: a development pin in `DESCRIPTION` needs a reason named in the PR that adds it, and a fix you would like to have early is not one.
+The standing exception is a dependency with no CRAN release at all.
+To test against an unmerged branch, install it into the task library as above and leave `DESCRIPTION` alone.
+{% else %}
+Read it before concluding from a pak conflict that an upstream PR must merge first: that conclusion is almost always wrong, and pinning the branch across the stack is routine.
+{% endif %}

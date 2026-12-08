@@ -16,11 +16,7 @@ Pushing burns CI minutes; `/pr` pushes once the change has converged.
 ## Checks
 
 Run the checks below before committing, and stop on a failure: surface it to the user and do not commit through it.
-{% if project.language == "r" %}
-For a change to an R package in a `/work` task env, run the `check` skill (`r` plugin) on that package.
-{% else %}
-Look for the repo's own gate (a `Makefile` target, a pre-commit config, a formatter or linter config) and run it when it is cheap; with none, commit.
-{% endif %}
+Run the `check` skill on the package that holds the change: it runs the gates of the project's language layer, or, where the project names no language, the repo's own gate.
 Never add a linter or formatter config as a side effect of an unrelated change.
 {% endblock %}
 

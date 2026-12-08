@@ -1,0 +1,24 @@
+{% block intro %}
+With no package named, take the one whose worktree holds the change.
+Below, `$ID` is the env id and `$PKG` the package, the repo in the env's `worktrees/`.
+{% endblock %}
+
+{% block scope %}
+## Scope
+
+Skip all of it only for a doc-only change that no code behaviour or symbol could depend on, but still run a spell check the package has when the change touches the files it covers.
+{% endblock %}
+
+{% block where_to_run %}
+{% include "lang/" + project.language + "/check/where.njk" ignore missing %}
+{% endblock %}
+
+{% block the_gates %}
+{% include "lang/" + project.language + "/check/gates.njk" ignore missing %}
+{% endblock %}
+
+{% block report %}
+## Report
+
+Surface each failure with its output and stop: the caller, such as `/commit`, does not go on through a red gate.
+{% endblock %}

@@ -37,9 +37,9 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
 1. **Values, from the project profile** `.claude/skill-config/project.yml`,
    which the template reads as `project.*`: strings, lists, enums and
    switches, such as the repos' owners, the formatting gate or whether
-   issues build on design pages. `profile.schema.yml` (in `plugins/wf`,
-   copied into every templated plugin) defines every key with its type,
-   default and description; defaults describe a single-repo project. A
+   issues build on design pages. The schema, `plugins/wf/profile.schema.yml`,
+   defines every key with its type, default and description; defaults describe a
+   single-repo project. A
    difference between projects becomes a key when it is a value; a new key
    is cheaper than a project carrying a section of its own.
 2. **Blocks, for prose no value captures.** Every `##` section is a named
@@ -72,16 +72,19 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   its default with a note, a missing renderer gives the template unrendered, and a
   rendered skill above 25 KB starts with an error and is written to a file
   to read in full (Claude Code hands over only about 30 KB of injected
-  output). nunjucks and yaml are in each plugin's `package.json` with a lockfile,
+  output). The packages nunjucks and yaml are in the plugin's `package.json` with a lockfile,
   which Claude Code installs with the plugin.
-- **One renderer, copied.** The canonical copy is in `plugins/wf`;
-  every other plugin with a templated skill carries an identical copy,
-  since an installed plugin cannot reach another's files. After changing
-  it or the schema, run `tools/sync-renderer.sh`; `tools/sync-renderer.sh --check` reports
-  copies that differ.
+- **The user config**, `~/.config/claude-skills/user.yml`
+  (`user.schema.yml`), holds facts about the machine rather than the
+  project, which templates read as `user.*`, such as a command that sets
+  the session's title. The renderer also gives templates `frontend`
+  (desktop, cli or other, from `$CLAUDE_CODE_ENTRYPOINT` unless the user
+  config names one), `setup_dir` and `titles`.
+
 - **Check before committing:** `node tools/check-templates.mjs
   [<skill-config dir>...]` renders every templated skill with the defaults
-  and with each project's settings, and fails on a profile problem, an
+  in each front end, with a profile for each language layer, and with each
+  project's settings, and fails on a profile problem, an
   override that is not applied, an unknown block, a leftover tag, or a
   skill above the limit. It renders the rules as the hooks do, too, and
   fails on a part at the cap or a part without a hook entry.
@@ -103,6 +106,36 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
 - When most of a skill would be overrides, it is a project skill, not a
   shared one.
 
+## Layers: language, release target, front end
+
+What differs by the project's language, its release target or the front
+end the session runs in is not a plugin of its own and not a project
+override: it is a layer in `plugins/wf/layers/`, which config picks. A
+plugin is a unit of installation, and every layer is written here; what
+varies between installs is which layer applies.
+
+- The profile's `project.language` picks `lang/<language>/`, its
+  `project.release.target` picks `release/<target>/` (`auto` takes the
+  language's default), and the detected front end picks
+  `setup/<frontend>/`, with `setup/default/` for one without its own.
+- A skill's template keeps every `##` block, so project overrides work as
+  before, and includes the layer's partial for a spot:
+  `{% include "lang/" + project.language + "/check/gates.njk" ignore missing %}`.
+  The loader searches the skill's directory, then `layers/`, then the
+  project's settings. A layer without a file for a spot adds nothing, so
+  a phase that a target skips needs no file; `lang/other/` holds the text
+  for a project without a language where one is needed.
+- A language layer may also carry `env.*`, the hook that `work` runs to
+  provision a task env (`setup`, `describe`, `clean`), and `rules/`, its
+  path-scoped rules. A layer's references are linked as
+  `{{ plugin_root }}/layers/...`.
+- Text that holds whatever the layer stays in the skill; only what one
+  language, target or front end needs goes in its layer. A one-phrase
+  conditional on a value (`"an R package" if ...`) may stay inline.
+- The forge is not a layer: the workflow is written for GitHub and `gh`
+  (`project.forge`). Neither are the habit catalogues or a project's
+  process, which has the profile, overrides and project rules.
+
 ## Rules
 
 - A Claude Code plugin cannot ship `.claude/rules/` files, so the
@@ -119,7 +152,9 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   tool's file once per session (a marker per rule in
   `$TMPDIR/claude-path-rules/<session>/`); a SessionStart hook on
   `clear|compact` runs `--path-rules-reset`, so they load again after the
-  context lost them. `r` carries its R rules this way.
+  context lost them. The language layers' rules (`layers/lang/<language>/rules/`)
+  load this way; a project whose `language` has a layer gets only its
+  rules, any other project all of them.
 - The same modes with `--project` take the project's own rules from
   `rules/` in its settings directory (`*.md` verbatim, `*.md.njk`
   rendered), labelled "Project rule"; the `wf` plugin's hooks run
@@ -134,8 +169,8 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
 - A rule that names a command never to run is better as a PreToolUse
   hook that denies it: the model can overlook a rule, not a deny. The deny
   reason names what to do instead, since the model reads it and acts on
-  it. `scripts/bash-guard.py` (wf) and `scripts/rd-guard.py`
-  (r) are the examples; both strip quoted text and heredocs first, so
+  it. The scripts `bash-guard.py` and `rd-guard.py`
+  are the examples; both strip quoted text and heredocs first, so
   a command that only mentions the pattern passes, and fail open.
 - `scripts/gh-prose-check.py` judges text for `gh` against the `writing`
   skill's catalogue in the same plugin; the judge is `$GH_PROSE_CLAUDE`

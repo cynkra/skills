@@ -1,0 +1,17 @@
+**The maintainer has to be you** (`maintainer` line).
+CRAN mails a confirmation link to that address and nothing is submitted until it is clicked.
+The same address gets the win-builder results (`check_win_*()` reads it from `DESCRIPTION`), every CRAN check result and every rejection, so "do the prep, hand over the submit" has you running checks whose output you never see.
+Note the address as well as the name: one person can maintain different packages under different addresses.
+When the `cre` is someone else, stop and say so; the release is theirs to run.
+{% if "<repo>" in project.repos.checkout %}
+The packages here do not all share a maintainer: read the `cre` for each.
+{% endif %}
+
+**Every hard dependency has to be on CRAN, at the version asked for** (`deps` and `remotes` lines).
+CRAN builds against CRAN, so a package in `Depends`, `Imports` or `LinkingTo` that CRAN lacks, or holds only below the floor you ask for, makes the release impossible.
+A `Remotes:` field is the tell, and a dependency that CRAN archives takes its dependents down with it.
+The fix is upstream, getting that package onto CRAN first, not a workaround here.
+Once it is there, section 3 drops the `Remotes:` entry and raises the floor to that release in the same edit.
+
+**The package has to be released by hand** (`news` line).
+A `NEWS.md` that opens on fledge's marker (`<!-- NEWS.md is maintained by https://fledge.cynkra.com, ... -->`) belongs to a package whose versions and NEWS fledge generates; the bumps and the NEWS audit here would fight it, so stop.

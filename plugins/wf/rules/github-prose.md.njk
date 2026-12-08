@@ -1,7 +1,7 @@
 # Prose mechanics: never open a sentence on a case-forced token
 
 Applies to **all** prose, not only GitHub: issue / PR / review bodies,
-vignettes (`.qmd`/`.Rmd`), roxygen, README, package docs, and in-code
+vignettes, docs generated from source comments, README, package docs, and in-code
 comments. The rest of the house style for a GitHub body — what to claim,
 what to cut, how to post it — lives in the `/report` and `/pr` skills.
 **Load the skill before composing any issue, PR, review or comment body**,
@@ -22,7 +22,7 @@ through a script of your own, so post with `gh` directly.
 
 A sentence must start on a capital. Never begin one — or a **title** —
 with a word that forces lower-case (a code identifier like `pin_write()`,
-a lower-case package name like `shinychat`), and never begin one with
+a lower-case package name like `libfoo`), and never begin one with
 inline code at all.
 
 Recast so a capitalized word leads. A bare "The " prefix fixes most of
@@ -31,7 +31,7 @@ them:
 - "The `foo()` call is the part that…", not "`foo()` is the part that…"
 - "Both `a()` and `b()` build…", not "`a()` / `b()` build…"
 - "Then `foo()` calls…", not "`foo()` then calls…"
-- "Versions: shinychat 0.4.0…", not "shinychat 0.4.0…"
+- "Versions: libfoo 0.4.0…", not "libfoo 0.4.0…"
 
 Or fold a code-leading sentence into the one before it by swapping the
 period for a colon or an "and".

@@ -1,5 +1,5 @@
 {
-  "description": "Loads the plugin's rules and the project's (rules/ in its .claude/skill-config) into every session, and again after /clear and compaction, not on resume; loads path-scoped project rules when a tool first touches a matching file; refuses Bash commands the rules forbid, checks text bound for GitHub against the writing habits, and tells compaction what to keep.",
+  "description": "Loads the plugin's rules and the project's (rules/ in its .claude/skill-config) into every session, and again after /clear and compaction, not on resume; loads path-scoped rules, the language layers' and the project's, when a tool first touches a matching file; refuses Bash commands the rules forbid and hand edits of files roxygen generates, checks text bound for GitHub against the writing habits, and tells compaction what to keep.",
   "hooks": {
     "SessionStart": [
       {
@@ -47,6 +47,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules-reset 2>/dev/null; true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules-reset --project 2>/dev/null; true",
             "timeout": 10
           }
@@ -69,6 +74,16 @@
             "statusMessage": "Checking the text for GitHub against the writing habits"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/rd-guard.py\" 2>/dev/null; true",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PreCompact": [
@@ -87,6 +102,21 @@
       {
         "matcher": "Read|Edit|Write|MultiEdit",
         "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 1 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 2 2>/dev/null; true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 3 2>/dev/null; true",
+            "timeout": 15
+          },
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/render.mjs\" --path-rules 1 --project 2>/dev/null; true",
