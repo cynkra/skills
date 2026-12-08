@@ -92,14 +92,14 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   every skill's `!` injection and every SessionStart hook on the installed
   copy, failing on one that errs or reports a problem.
 - **The prose check in CI** (the `prose` job in `check.yml`) runs
-  `gh-prose-check.py --diff` on each PR from a branch of this repo. It
-  signs in to Claude by workload identity federation, which needs
-  `id-token: write`; GitHub withholds that from a fork's PR, so only those
-  who can push here get a token, and the job skips forks. The PR's own
-  workflow and script run, so anyone given write access can use the
-  token. The repo variables `ANTHROPIC_FEDERATION_RULE_ID`,
-  `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and
-  `ANTHROPIC_WORKSPACE_ID` name the rule; no secret is stored.
+  `gh-prose-check.py --diff` in the merge queue only, on the change a
+  queued PR brings to `main`. It signs in to Claude by workload identity
+  federation, so a PR's code, a fork's included, gets a token only once
+  someone who may merge has queued it; read a PR before queueing it. On a
+  PR the job is skipped, which a required check counts as passed. The repo
+  variables `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
+  `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID` name the
+  rule; no secret is stored.
 - When most of a skill would be overrides, it is a project skill, not a
   shared one.
 

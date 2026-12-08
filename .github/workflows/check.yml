@@ -2,6 +2,7 @@ name: check
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
 
@@ -35,12 +36,10 @@ jobs:
 
   prose:
     name: Prose check of the change
-    # Only a branch of this repo gets a token: on a fork's PR, GitHub turns
-    # id-token: write into read, and the job is skipped here so it does not
-    # fail on the exchange. Pushing a branch here takes write access.
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    # Only in the merge queue: a PR's code gets a Claude token only once
+    # someone who may merge has queued it. On a PR the job is skipped, which a
+    # required check counts as passed, so the PR can be queued.
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -48,7 +47,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -62,7 +60,7 @@ jobs:
           ORG: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
           ACCOUNT: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
           WORKSPACE: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           for v in RULE ORG ACCOUNT WORKSPACE; do
             eval "[ -n \"\$$v\" ]" || { echo "::error::A repo variable ANTHROPIC_* for $v is not set."; exit 1; }

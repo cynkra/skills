@@ -115,7 +115,7 @@ tools/install-check.sh
 ```
 
 The script `tools/validate.sh` runs `claude plugin validate` on the marketplace and each plugin and fails on any warning but the missing version, which the plugins leave out on purpose.
-Each PR from this repo also gets a prose check of the lines it adds and of its commit messages (the `prose` job in `.github/workflows/check.yml`); a fork's PR is skipped, since GitHub gives it no token to sign in with.
+In the merge queue, each PR also gets a prose check of the lines it adds and of its commit messages (the `prose` job in `.github/workflows/check.yml`).
 
 ## License
 
