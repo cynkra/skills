@@ -1,5 +1,6 @@
 
-R started from the task root, and its child processes (callr, pak, chromote's Chromium), keep their temp files there through the env's `TMPDIR`; other tools need it set by hand:
+When R starts from the task root, the env's `TMPDIR` keeps its temp files in `scratch/`, and those of its child processes (callr, pak, chromote's Chromium) too.
+Other tools need `TMPDIR` set by hand:
 
 ```bash
 SCRATCH="$HOME/projects/.tasks/<id>/scratch"

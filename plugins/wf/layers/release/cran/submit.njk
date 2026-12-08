@@ -1,6 +1,6 @@
 ## 4. Submit
 
-Only when the user says to submit. Read [submit.md]({{ plugin_root }}/layers/release/cran/references/submit.md) first; in short:
+Submit only when the user says to submit. Read [submit.md]({{ plugin_root }}/layers/release/cran/references/submit.md) first; in short:
 
 - Submit from the work env, on the release branch, from a committed and pushed tree. The prep PR stays open through the whole round trip.
 - Call the upload directly, never `devtools::submit_cran()`, whose prompts abort or silently decline under `Rscript`.

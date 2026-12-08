@@ -16,7 +16,9 @@ Pushing burns CI minutes; `/pr` pushes once the change has converged.
 ## Checks
 
 Run the checks below before committing, and stop on a failure: surface it to the user and do not commit through it.
-Run the `check` skill on the package that holds the change: it runs the gates of the project's language layer, or, where the project names no language, the repo's own gate.
+Run the `check` skill on the package that holds the change.
+It runs the gates of the project's language layer.
+If the project does not name a language, it runs the repo's own gate.
 Never add a linter or formatter config as a side effect of an unrelated change.
 {% endblock %}
 
