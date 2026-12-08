@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
 """Task envs for /work: git worktrees per repo, a scratch directory and a
-manifest, under <workspace>/.tasks/<id>/. Usage:
-
-  python3 work.py [--lang <language>] create <id> [<spec>]
-  python3 work.py [--lang <language>] add <id> <repo> <branch> [<base>]
-  python3 work.py list
-  python3 work.py [--lang <language>] info <id>
-  python3 work.py [--lang <language>] continue <id>
-  python3 work.py finish <id>
-  python3 work.py [--lang <language>] clean <id>
+manifest, under <workspace>/.tasks/<id>/. The subcommands are create, add,
+list, info, continue, finish and clean; run without one, the script prints
+the usage of each.
 
 The workspace is $WORK_WORKSPACE, else ~/projects; each repo's main checkout
 is <workspace>/<repo>. With --lang, the language layer's env hook
@@ -419,6 +413,15 @@ def clean(args, lang):
     print(f"  rm -rf {d}")
 
 
+USAGE = """Usage: python3 work.py [--lang <language>] <subcommand> [args...]
+  create <id> [<spec>]
+  add <id> <repo> <branch> [<base>]
+  list
+  info <id>
+  continue <id>
+  finish <id>
+  clean <id>"""
+
 COMMANDS = {"create": create, "add": add, "list": list_envs, "info": info,
             "continue": resume, "finish": finish, "clean": clean}
 
@@ -430,7 +433,7 @@ def main(argv):
             die("--lang needs a language")
         lang, argv = argv[1], argv[2:]
     if not argv or argv[0] not in COMMANDS:
-        die("Usage: work.py [--lang <language>] <" + "|".join(COMMANDS) + "> [args...]")
+        die(USAGE)
     COMMANDS[argv[0]](argv[1:], lang)
 
 

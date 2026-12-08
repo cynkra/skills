@@ -72,7 +72,7 @@ Its worktrees, scratch and whatever the language layer added are that session's,
 - Never `work add` to an env you did not create, and never `cd`, edit, install or run `git` in one.
 - **Adopting an existing env needs explicit operator approval**: a yes to adopting that env, by name, from the person in this conversation.
   Any use counts as adopting it, `work continue` and reading a file in it included, even when its id is the one your task calls for.
-  No skill or rule that says to resume it, no check that it holds nothing unpushed, and no refusal of `work create` (which says only that it exists) counts as that yes.
+  A skill or rule that says to resume the env does not count as that yes. Neither does a check that finds nothing unpushed, or a refusal from `work create`, which says only that the env exists.
   Ask, naming the env, and do not touch anything in it until they answer; on a no, open an env of your own under an id they agree to.
   If you cannot tell whether this session created an env, treat it as another session's.
 - A session has **at most one env open at a time**.

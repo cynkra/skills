@@ -21,7 +21,8 @@ To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/
 5. **Check the title and body with the `writing` skill** (`/writing check` on the draft file), if it is installed, and apply its rewrites.
    Then **review before posting, gated on who owns the target repo.**
    - **A repo someone else maintains:** show the title and body inline, iterate, and post only on the user's explicit go-ahead; a report to another team is outward-facing and hard to take back.
-     Show the body rendered, as it will read on GitHub, set off by horizontal rules and never inside a fenced code block, and link the draft file with {% include setup_dir + "/link.njk" %}.
+     Show the body rendered, as it will read on GitHub, set off by horizontal rules and never inside a fenced code block, and link the draft file.
+     {% include setup_dir + "/link.njk" %}
      Do not serve the draft over a web server.
    - **One of the user's own repos:** an instruction to file, open or post the issue is the go-ahead; draft it and post, with no separate confirmation round.
      The user's own repos are those owned by the `gh` account (`gh api user --jq .login`).

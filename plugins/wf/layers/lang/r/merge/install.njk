@@ -8,6 +8,6 @@ The install is not optional bookkeeping: a stale global library silently produce
 Every ad-hoc `Rscript`, every `/serve` launch and every session outside a task env resolves against it, and a `/work` task library symlinks its dependencies from it, so leaving it stale poisons task envs too.
 Package metadata, registry contents and exported helpers then read as they were before the merge; this has produced confidently wrong measurements and nearly sent issues to other teams for work they had already merged.
 
-Installing is safe for running apps: a running R session keeps its loaded copy, and only sessions started afterwards get the new code, which on a shared workspace is the point.
+Installing is safe for running apps: a running R session keeps its loaded copy, and only sessions started afterwards get the new code. On a shared workspace that is the point.
 Install for the merged package only: other checkouts may sit on someone else's branch.
 If the install fails, say plainly that the global copy of that package is behind; the merge has landed, so do not retry silently or roll anything back.

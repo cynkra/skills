@@ -157,7 +157,8 @@ A PR that changes no code gets only this check, and no audit.
 Style nits and naming preferences are fine to include but should not be the bulk of the review.
 
 Present the analysis to the user as a plain text response first.
-Point to code with {% include setup_dir + "/link.njk" %}, so they can click through.
+Point to code with links, so they can click through.
+{% include setup_dir + "/link.njk" %}
 Put the screenshots of section 3 next to the findings they show, linked the same way, and give the preview URLs as autolinks, in angle brackets.
 Do not draft API payloads at this stage: the user may want to discuss findings, drop some, add others, before anything goes to GitHub.
 
