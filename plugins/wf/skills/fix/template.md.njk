@@ -2,7 +2,7 @@
 The flow composes other skills:
 
 ```
-/fix → /audit issue → /work create + add → implement → /commit → /pr → /review
+/fix → /audit issue → /work create + add → implement → /commit → /pr → /review → departures → ready
 ```
 
 The workflow for an issue is then `/fix`, and `/merge` once the user runs it.
@@ -62,7 +62,7 @@ If the issue is closed, say so and confirm before continuing.
 
 {% if project.integration_branches %}
 **The base branch** is the default branch for most issues.
-An issue of a rewrite, one with a rewrite's label or a footer that opens with "Branch from `<base>`", is built on the rewrite's integration branch: read `{{ project.integration_branches.guide }}` now, and follow it for the base, the setup on that branch and what follows a green PR.
+An issue of a rewrite, one with a rewrite's label or a footer that opens with "Branch from `<base>`", is built on the rewrite's integration branch: read `{{ project.integration_branches.guide }}` now, and follow it for the base, the setup on that branch and what follows once the PR is ready.
 {% else %}
 **The base branch** is the repo's default branch: every fix is built on it.
 {% endif %}
@@ -229,25 +229,24 @@ From inside the worktree:
 - `/review <PR>`, once `/pr` returns green: subagents audit the change against the habit catalogue, and the review fixes on the branch what it agrees with, since the PR is your own.
   What it leaves goes in the PR body with its reason, or to the user as a question.
   After it pushes, `/pr`'s watch of CI applies again.
+- **Departures**, after the review, without waiting to be asked: compare the PR as it now stands with the issue{% if project.design_pages %} and the design pages it builds on{% endif %}, bring the body's list of departures up to date, and go over the noteworthy ones with the user, as [references/departures.md](references/departures.md) describes.
+- **Mark it ready** with `gh pr ready "$PR"`, once every departure is settled and what is agreed is pushed and green.
+  With no noteworthy departure, mark it ready right after the review and say that there was none.
 
 Leave the closing link to `/merge`: do not check whether GitHub linked the trailer, and never patch the body when it has not.
 
-Report the reviewed, green PR and stop: this skill ends at a reviewed draft PR, which `/merge` marks ready.
+Report the ready PR and stop: this skill ends at a reviewed PR whose departures are settled, marked ready.
 {% if project.integration_branches %}
-A rewrite's PR does not end there: what follows is in the rewrite's guide, read in step 1.
+For a rewrite's PR, the rewrite's guide, read in step 1, says what follows.
 {% endif %}
 Merging is never one of its steps: it waits for the user to run `/merge`; when they ask in words, tell them to.
 `/merge` lands the PR, cleans up the worktree, updates the main checkout, and closes by asking whether to `/work clean` the env.
-
-### Going over the departures
-
-When the user asks to go over the departures that the PR body lists{% if project.integration_branches %}, or the rewrite's guide makes it a step{% endif %}, follow [references/departures.md](references/departures.md).
 {% endblock %}
 
 {% block on_the_branch %}
 ## Already on the branch?
 
-If the working directory is already the env's worktree and the PR exists, skip steps 1 to 3 and go straight to implement, `/commit`, `/pr` and `/review`.
+If the working directory is already the env's worktree and the PR exists, skip steps 1 to 3 and go straight to implement, `/commit`, `/pr`, `/review`, the departures and marking it ready.
 The setup is idempotent: re-running it errors cleanly.
 If this session did not create that env, adopting it needs explicit operator approval first, as in step 1.
 {% endblock %}
@@ -261,6 +260,7 @@ Retitle as the work moves:
 
 Stage 1 once the issue is resolved, or `scope?` instead when you have to ask the user something before starting.
 Then 2 `building` while implementing, and 3 `PR open` once `/pr` has run.
+While you go over the departures, the title is `departures?`, which marks the conversation as needing the user.
 The later stages belong to `/pr`, `/review` and `/merge`{% if project.integration_branches %}, unless the rewrite's guide says otherwise{% endif %}.
 See `~/.claude/rules/session-titles.md`.
 {% endblock %}
