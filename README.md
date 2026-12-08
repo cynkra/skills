@@ -70,8 +70,16 @@ Besides the rules, the plugins' hooks:
 
 - block commands that hit other sessions' processes (`pkill -f`, `killall`, killing by port) or rewrite pushed history (`git push --force`; `--force-with-lease` asks), and name the safer command;
 - refuse edits to `.Rd` files and `NAMESPACE` that roxygen generated, pointing to the roxygen comment in `R/`;
-- check text that `gh` is about to post (an issue, a PR, a comment) against the `writing` catalogue, with a second `claude` as the judge, and block it with the habits it breaks; `GH_PROSE_CLAUDE` names that command when `claude` alone is not logged in;
+- check text that `gh` is about to post (an issue, a PR, a comment) against the `writing` catalogue, with a second `claude` as the judge, and block it with the habits it breaks (see [the judge's sign-in](#the-judges-sign-in));
 - tell compaction what to keep verbatim: the task env, branches, issues and PRs, background processes, open questions and the user's decisions.
+
+### The judge's sign-in
+
+The judge is a `claude -p` that the hook starts, and it needs a sign-in of its own.
+A session of the Claude desktop app does not pass its sign-in on, and a token that a terminal sets in `CLAUDE_CODE_OAUTH_TOKEN` does not reach the app either.
+Sign the CLI in once with `claude auth login` in a terminal: it keeps that sign-in and renews it as the hook uses it.
+Where that is not possible, `GH_PROSE_CLAUDE` names another command to judge with, one that is signed in.
+Without a sign-in, the text goes through with only the case check, and the agent sees a note that names this fix.
 
 ## The habit catalogues
 
@@ -107,7 +115,7 @@ tools/install-check.sh
 ```
 
 The script `tools/validate.sh` runs `claude plugin validate` on the marketplace and each plugin and fails on any warning but the missing version, which the plugins leave out on purpose.
-Each PR from this repo also gets a prose check of the lines it adds and of its commit messages (`.github/workflows/prose.yml`).
+In the merge queue, each PR also gets a prose check of the lines it adds and of its commit messages (the `prose` job in `.github/workflows/check.yml`).
 
 ## License
 
