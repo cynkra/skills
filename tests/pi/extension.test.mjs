@@ -6,11 +6,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { register } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import wf, { expandSkill, outcome } from "../../plugins/wf/pi/extension.js";
-import { newest, resolveTiers } from "../../plugins/wf/scripts/models.mjs";
+
+// Stub pi's host-provided module so this unit test runs under plain Node
+// without pi installed.
+register(`data:text/javascript,${encodeURIComponent(`
+  const stub = "data:text/javascript,export async function compact(_p,model,_k,_h,instructions,_s,_t,stream){const s=await stream(model,{messages:[]},{});return {summary:instructions+'\\\\n'+s};}";
+  export function resolve(specifier, context, next) {
+    if (specifier === "@earendil-works/pi-coding-agent") return { shortCircuit: true, url: stub };
+    return next(specifier, context);
+  }
+`)}`);
+
+const { default: wf, expandSkill, outcome } = await import("../../plugins/wf/pi/extension.js");
+const { newest, resolveTiers } = await import("../../plugins/wf/scripts/models.mjs");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "wf-pi-test-"));
@@ -29,7 +41,10 @@ function fakePi({ models = [], provider = "openai" } = {}) {
     hasUI: false,
     model: { provider, id: "gpt-6.2-sol" },
     sessionManager: { getSessionId: () => `test-${process.pid}-${++n}`, getSessionFile: () => "" },
-    modelRegistry: { getAvailable: () => models.map((id) => ({ provider, id })) },
+    modelRegistry: {
+      getAvailable: () => models.map((id) => ({ provider, id })),
+      streamSimple: () => Promise.resolve("streamed"),
+    },
   };
   const sid = ctx.sessionManager.getSessionId();
   ctx.sessionManager.getSessionId = () => sid;
@@ -185,4 +200,12 @@ test("under pi the prose check judges with pi -p and the standard tier", async (
   const flagged = check("It was done by us in a different temporary directory.");
   assert.match(flagged.stdout, /deny/);
   assert.match(flagged.stdout, /We did it/);
+});
+
+test("session_before_compact joins PreCompact instructions and streams through modelRegistry", async () => {
+  const { emit } = fakePi();
+  const r = await emit("session_before_compact", { reason: "manual", customInstructions: "Keep the branch", preparation: {} });
+  assert.match(r.compaction.summary, /Keep the branch/);
+  assert.match(r.compaction.summary, /Keep these in the summary, verbatim/);
+  assert.match(r.compaction.summary, /streamed/);
 });
