@@ -1,5 +1,6 @@
 {% block intro %}
 Use this for a focused write-up aimed at someone else's repo or another team: an upstream bug, a cross-repo finding, a regression report.
+Use this also for what you discover while working in the user's repos: a follow-up, work outside the task, or a change that another repo needs.
 To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/pr`.
 {% endblock %}
 
@@ -24,10 +25,13 @@ To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/
      Show the body rendered, as it will read on GitHub, set off by horizontal rules and never inside a fenced code block, and link the draft file.
      {% include setup_file("link.njk") %}
      Do not serve the draft over a web server.
-   - **One of the user's own repos:** an instruction to file, open or post the issue is the go-ahead; draft it and post, with no separate confirmation round.
+   - **One of the user's own repos:** draft the issue and post it.
+     Follow this rule whether the user asked for the issue or you decided on your own that the finding was worth filing.
+     Do not ask whether to file.
+     Filing is cheap, and the user can close an issue that does not hold up.
      The user's own repos are those owned by the `gh` account (`gh api user --jq .login`).
 {% if project.repos.own | length %}
-     The {% for o in project.repos.own %}`{{ o }}`{{ " and " if loop.revindex == 2 else (", " if not loop.last) }}{% endfor %} repos count as the user's own too: an instruction to file an issue there is the go-ahead.
+     The {% for o in project.repos.own %}`{{ o }}`{{ " and " if loop.revindex == 2 else (", " if not loop.last) }}{% endfor %} repos count as the user's own too.
 {% endif %}
 {% for c in project.repos.read_only %}
      `{{ c.upstream }}`, cloned here to read, is someone else's, and its drafts wait for the user's review.
@@ -41,7 +45,13 @@ To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/
    ```
 
    The better the report, the longer the gap since step 3, and the likelier someone filed it meanwhile.
+   If an issue, open or closed, already reports the same finding, do not file a new issue.
+   Comment on that issue only if your finding adds evidence, such as another place where the finding turned up.
+   Leave a closed issue closed.
+   Tell the user which issue covers the finding.
 7. **Post:** `gh issue create --repo <owner/repo> --title "…" --body-file <file>`, with the labels and links below, then report the URL.
+   If you filed the issue in the middle of other work, report it in your next message, as one line with the URL.
+   Then go on with that work.
    If the issue builds on another, as one that adopts what another issue asks for, add `--blocked-by <issue URL>`, so that GitHub shows it waiting.
 {% if project.integration_branches %}
    An issue of a rewrite carries the rewrite's label, named after its integration branch.
@@ -51,6 +61,19 @@ To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/
 {% else %}
    The issue carries no labels by default.
 {% endif %}
+   In one of the user's own repos, add the label `filed-by-agent` to the issue.
+   The user can then find and close the issues that do not hold up, and so can anyone who triages issues.
+   Create the label in the repo first if it is missing:
+
+   ```sh
+   gh label create filed-by-agent --repo <owner>/<repo> --description "Filed by an agent, not reviewed first" 2>/dev/null || true
+   ```
+
+   In one of the user's own repos, end the body with a line that names the issue or PR you were working on at the time.
+   For example: `This came up while working on <owner>/<repo>#<n>.`
+   Leave that line out when you were not working on an issue or PR.
+   Leave the line out too when you were working in a private repo and the issue goes into a public repo.
+   The `public-text` rule says why.
 
 **If you filed a duplicate anyway:** the later issue is the duplicate, whichever is more thorough.
 Close yours, never theirs, and say plainly that you failed to re-check.
@@ -141,7 +164,7 @@ The `github-prose` rule covers sentence and title openings; in short, and in add
 - The duplicate search was re-run just now, including the recency listing.
 - The body is in a file, the repo is right, and you know which account it will post under.
 - The issue carries the labels step 7 names, and `--blocked-by` names each issue it builds on.
-- For someone else's repo, the user has seen this exact draft and said go; for the user's own repos, an instruction to file it is enough.
+- For someone else's repo, the user has seen this exact draft and said go; for the user's own repos, you do not need a go-ahead.
 {% endblock %}
 
 {% block session_title %}
@@ -152,5 +175,6 @@ The `github-prose` rule covers sentence and title openings; in short, and in add
 {% include setup_file("stage.njk") %}
 
 Then `draft ready` once the body is written, which waits on the user's review before anything is filed.
+In one of the user's own repos you post at once, so skip that stage.
 {% endif %}
 {% endblock %}
