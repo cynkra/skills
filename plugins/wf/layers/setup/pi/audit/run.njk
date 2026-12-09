@@ -1,0 +1,15 @@
+   Then call the SubagentWorkflow tool with these `args`, and with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path.
+   This instruction is the user's opt-in to the tool.
+
+   The run goes on in the background, and its notice starts a turn of its own when it ends.
+   Tell the user these things, then end the turn:
+   - The `/agents` view lists each subtask under Workflows as it reads, and the run's card shows how many have finished.
+   - The run takes about parts × readers × 16 minutes, divided by the number of subtasks that run at once.
+     A reading subtask took 16 minutes on average in the first run.
+   - The session takes messages during the run; stopping the run from `/agents` stops its subtasks.
+
+   Do not poll the run or wait on it.
+   When the run's notice says that the run stopped or failed, call the SubagentWorkflow tool again with `resumeFromRunId`, the run's ID, and the `args` from `args.json`, and tell the user that the run stopped and goes on.
+   The relaunch takes the results of the subtasks that finished from the run's journal, so only the others read again.
+   The journal belongs to the session.
+   If the user restarts pi, a run that was in progress starts again from the beginning.

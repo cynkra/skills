@@ -1,6 +1,7 @@
 # skills
 
 A Claude Code plugin, `wf`, for working on code with an agent: a git and GitHub workflow, with what differs by language, release target and front end in layers that config picks, and two catalogues of habits that agents fall into, one for code and one for prose.
+The plugin also runs in pi.
 
 | Skills | |
 |---|---|
@@ -19,6 +20,20 @@ An install that has the former `r` plugin removes it with `/plugin uninstall r@n
 
 Skills then appear namespaced, as `wf:commit`.
 They also work linked into a project's `.claude/skills/` by name, where they keep their bare names (`/commit`); the skills refer to each other by bare name for that reason.
+
+### In pi
+
+The repo is also a pi package, whose extension runs the plugin's hooks and skills as Claude Code does:
+
+```
+pi install git:<url of this repo>
+pi install npm:@tintinweb/pi-subagents
+pi install npm:@aliou/pi-processes
+```
+
+The two other packages give pi the subagents, the workflow runs and the background commands that the skills use.
+Skills load as `/skill:commit`.
+When a step wants a smaller or a larger model, it names a tier of [`models.yml`](plugins/wf/models.yml), and the extension takes the newest model of that family from the session's provider: Anthropic, OpenAI or Google.
 
 ## Configuring them for a project
 
@@ -63,9 +78,9 @@ What differs by language, release target or front end lives in `plugins/wf/layer
 |---|---|---|
 | `lang/<language>/` | `language` in the profile | the task env's provisioning (`env.R` for R's task library), the `check` gates, the language's parts of `work`, `fix`, `merge` and `review`, and its path-scoped rules |
 | `release/<target>/` | `release.target` in the profile | the target's body of each `release` phase, its checklist and references |
-| `setup/<frontend>/` | the front end, detected from `$CLAUDE_CODE_ENTRYPOINT` | how the session sets its title and links a file; `setup/default/` serves a front end without its own |
+| `setup/<frontend>/` | the front end, detected from `$CLAUDE_CODE_ENTRYPOINT`, or pi | how the session sets its title and links a file, and for pi the tools that stand in for Claude Code's; `setup/default/` serves a front end without its own |
 
-Facts about the machine rather than the project go in a user config, `~/.config/claude-skills/user.yml`, which [`user.schema.yml`](plugins/wf/user.schema.yml) describes: the front end, if detection gets it wrong, and `stage_command`, a command that sets the session's title outside the desktop app.
+Facts about the machine rather than the project go in a user config, `~/.config/claude-skills/user.yml`, which [`user.schema.yml`](plugins/wf/user.schema.yml) describes: the front end, if detection gets it wrong; `stage_command`, a command that sets the session's title outside the desktop app; and `models`, a model of the user's choice for a tier.
 
 ## Rules
 
@@ -96,6 +111,7 @@ A session of the Claude desktop app does not pass its sign-in on, and a token th
 Sign the CLI in once with `claude auth login` in a terminal: it keeps that sign-in and renews it as the hook uses it.
 Where that is not possible, `GH_PROSE_CLAUDE` names another command to judge with, one that is signed in.
 Without a sign-in, the text goes through with only the case check, and the agent sees a note that names this fix.
+Under pi, the judge is `pi -p` with pi's own sign-in, and `GH_PROSE_PI` names a command to use in its place.
 
 ## The habit catalogues
 
@@ -109,6 +125,8 @@ The `contribute` skill takes an accepted habit to this repo as a PR.
 
 ```
 .claude-plugin/marketplace.json   catalogue of the plugin below
+package.json                      the pi package: the extension and the skills below
+tests/pi/                         the extension's tests, against a stand-in for pi
 plugins/wf/
   .claude-plugin/plugin.json      name, description
   skills/<skill>/SKILL.md         one skill per directory
@@ -117,6 +135,8 @@ plugins/wf/
   layers/<kind>/<name>/           partials and files of a language, release target or front end
   rules/<name>.md.njk             rules, loaded by the plugin's hooks
   hooks/hooks.json                the hooks (rules, guards, compaction)
+  pi/extension.js                 the plugin in pi: runs hooks.json and the skills' injections
+  models.yml                      the model tiers and each provider's family
   scripts/                        the renderer, the guards and helpers the rules name
   profile.schema.yml              the project profile's keys
   user.schema.yml                 the user config's keys
@@ -130,6 +150,8 @@ CI runs these on every PR and every push to main; run them locally before pushin
 node tools/check-templates.mjs
 tools/validate.sh
 tools/install-check.sh
+node --test tests/pi/extension.test.mjs
+node tools/check-pi.mjs
 ```
 
 The script `tools/validate.sh` runs `claude plugin validate` on the marketplace and the plugin and fails on any warning but the missing version, which the plugins leave out on purpose.

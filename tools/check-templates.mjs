@@ -21,7 +21,8 @@ import path from "node:path";
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const settings = process.argv.slice(2).map((d) => path.resolve(d));
 // The variants besides each project's settings: the defaults in each front
-// end, and one profile per language layer, with a user config that names a
+// end (for pi, with the environment that its extension gives the renderer),
+// and one profile per language layer, with a user config that names a
 // stage command, so that every layer renders at least once.
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "check-templates-"));
 const userConfig = path.join(tmpRoot, "user.yml");
@@ -33,6 +34,7 @@ const langs = fs.readdirSync(path.join(root, "plugins")).flatMap((p) => {
 const variants = [
   { name: "defaults", entry: "cli" },
   { name: "desktop", entry: "claude-desktop" },
+  { name: "pi", entry: "", pi: true },
   ...[...new Set(langs)].map((l) => ({ name: `lang-${l}`, entry: "cli", profile: `language: ${l}\n`, user: userConfig })),
   ...settings.map((dir, i) => ({ name: `project-${i + 1}-${dir.split(path.sep).filter((c) => !["", "skill-config", ".claude", "claude", "files"].includes(c)).pop()}`, entry: "cli", dir })),
 ];
@@ -45,12 +47,13 @@ const rulePlugins = fs.readdirSync(path.join(root, "plugins")).filter((p) => fs.
 
 let failed = 0;
 const tmp = tmpRoot;
-for (const { name: variant, entry, profile, user, dir } of variants) {
+for (const { name: variant, entry, profile, user, dir, pi } of variants) {
   const cwd = path.join(tmp, variant);
   fs.mkdirSync(path.join(cwd, ".claude"), { recursive: true });
   if (dir && !fs.existsSync(path.join(cwd, ".claude", "skill-config"))) fs.symlinkSync(dir, path.join(cwd, ".claude", "skill-config"));
   if (profile) { fs.mkdirSync(path.join(cwd, ".claude", "skill-config"), { recursive: true }); fs.writeFileSync(path.join(cwd, ".claude", "skill-config", "project.yml"), profile); }
-  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: entry, CLAUDE_SKILLS_USER_CONFIG: user || path.join(tmp, "no-user.yml") };
+  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: entry, CLAUDE_SKILLS_USER_CONFIG: user || path.join(tmp, "no-user.yml"),
+    ...(pi ? { PI_CODING_AGENT: "true", WF_MODELS: JSON.stringify({ light: "openai/gpt-6.1-terra", standard: "openai/gpt-6.2-sol", strong: "openai/gpt-6.2-astra" }) } : { PI_CODING_AGENT: "" }) };
   for (const sk of skills) {
     const name = path.basename(sk);
     const script = path.join(sk, "..", "..", "scripts", "render-skill.sh");

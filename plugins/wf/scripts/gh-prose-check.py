@@ -22,9 +22,13 @@ claude CLI, a timeout), the call goes through with a note to the agent:
 the check must never be what keeps a post from GitHub.
 
 GH_PROSE_CLAUDE names the claude command to judge with (default: claude),
-GH_PROSE_MODEL the model (default: sonnet). GH_PROSE_JUDGE names a whole
-command to run instead, for tests; it gets the prompt on stdin and prints
-the JSON verdict.
+GH_PROSE_MODEL the model (default: the standard tier of models.yml,
+sonnet). The plugin's extension marks a pi session with
+PI_CODING_AGENT=true. Under pi, the judge is `pi -p` instead, and
+GH_PROSE_PI names the command. It uses the standard tier that the extension
+resolved for the session's provider, or pi's default model if there is
+none. GH_PROSE_JUDGE names a whole command to run instead, for tests; it
+gets the prompt on stdin and prints the JSON verdict.
 
 Run by hand as `gh-prose-check.py --diff <repo> <base> [<message file>]`,
 it checks a change to a repo instead. It reads the lines that the working
@@ -50,7 +54,22 @@ PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOGUE = os.path.join(PLUGIN, "skills/writing/references")
 CASE_AUDIT = os.path.join(PLUGIN, "scripts/case-audit.py")
 PASSED = os.path.join(os.environ.get("TMPDIR", "/tmp"), "claude-gh-prose-passed")
-MODEL = os.environ.get("GH_PROSE_MODEL", "sonnet")
+PI = os.environ.get("PI_CODING_AGENT") == "true"
+
+
+def standard_model():
+    """The standard tier's model. Under Claude Code it is Claude Code's
+    alias; under pi it is the model that the extension resolved (WF_MODELS),
+    or "" if there is none."""
+    if not PI:
+        return "sonnet"
+    try:
+        return json.loads(os.environ.get("WF_MODELS") or "{}").get("standard") or ""
+    except ValueError:
+        return ""
+
+
+MODEL = os.environ.get("GH_PROSE_MODEL") or standard_model()
 
 GH_WRITE = re.compile(
     r"\bgh\s+(?:(?:issue|pr)\s+(?:create|edit|comment|review)|release\s+(?:create|edit)|api\b)"
@@ -148,6 +167,12 @@ DIFF_TEXT = ("a change to the source of Claude Code skills: the lines it adds to
              "Leave code, template tags such as {% block %}, and frontmatter keys alone")
 
 
+# Pi has no structured output, so the prompt asks for the JSON.
+ANSWER = """
+Answer with one JSON object and nothing else, of the form
+{"findings": [{"habit": "<ID>", "sentence": "<the sentence>", "rewrite": "<the rewrite>"}]}."""
+
+
 def judge(sections, what=GH_TEXT):
     """The writing habits, judged by a model. The argument sections maps an
     opening tag, attributes included, to its text.
@@ -161,7 +186,7 @@ def judge(sections, what=GH_TEXT):
 Report only clear violations: a sentence that a careful reader would have to read twice because of one of these habits.
 Do not report matters of taste, code, commands, quotations, names, or anything the habit's "Not this habit" excludes.
 For each violation give the habit's ID, the sentence as it stands, and a rewrite that keeps its meaning, facts and links.
-If there are none, return an empty list.
+If there are none, return an empty list.{ANSWER if PI else ""}
 
 <catalogue>
 {catalogue}
@@ -172,14 +197,29 @@ If there are none, return an empty list.
         "type": "object", "required": ["habit", "sentence", "rewrite"],
         "properties": {"habit": {"type": "string"}, "sentence": {"type": "string"}, "rewrite": {"type": "string"}}}}}}
     judge_cmd = os.environ.get("GH_PROSE_JUDGE")
-    cmd = shlex.split(judge_cmd) if judge_cmd else [
-        os.environ.get("GH_PROSE_CLAUDE", "claude"), "-p", "--model", MODEL, "--tools", "", "--setting-sources", "",
-        "--no-session-persistence", "--output-format", "json", "--json-schema", json.dumps(schema)]
+    if judge_cmd:
+        cmd = shlex.split(judge_cmd)
+    elif PI:
+        # The judge gets nothing of the session: no tools, no extensions (this
+        # hook's included), no skills, no context files, no saved session.
+        cmd = [os.environ.get("GH_PROSE_PI", "pi"), "-p", "--no-tools", "--no-extensions", "--no-skills",
+               "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-session",
+               *(["--model", MODEL] if MODEL else []), "Judge the text above as it asks."]
+    else:
+        cmd = [os.environ.get("GH_PROSE_CLAUDE", "claude"), "-p", "--model", MODEL, "--tools", "", "--setting-sources", "",
+               "--no-session-persistence", "--output-format", "json", "--json-schema", json.dumps(schema)]
+    judge_name = "pi" if PI and not judge_cmd else "claude CLI"
     try:
         # From an empty directory, so that the model reads no CLAUDE.md that the
         # checked change may add: in CI that change is untrusted.
         with tempfile.TemporaryDirectory() as empty:
             r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=150, cwd=empty)
+        if PI and not judge_cmd:
+            # Pi prints the model's answer as text, with the JSON object in it.
+            if r.returncode != 0:
+                return [], f"pi failed: {(r.stderr.strip() or 'no reason given')[:300]}"
+            out = r.stdout
+            return json.loads(out[out.index("{"):out.rindex("}") + 1])["findings"], None
         data = json.loads(r.stdout)
         if data.get("is_error"):
             reason = data.get("result") or "no reason given"
@@ -194,7 +234,7 @@ If there are none, return an empty list.
             verdict = json.loads(verdict["result"])
         return verdict["findings"], None
     except FileNotFoundError:
-        return [], "the claude CLI is not on PATH"
+        return [], f"the {judge_name} is not on PATH"
     except subprocess.TimeoutExpired:
         return [], "the model took longer than 150 s"
     except Exception as e:

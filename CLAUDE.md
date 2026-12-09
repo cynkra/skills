@@ -2,11 +2,14 @@
 
 Shared skills, consumed by several projects. See README.md for the layout.
 
-- Skills target Claude Code only, in Anthropic's plugin format. Claude-only
-  features (`` !`cmd` `` injection, `$ARGUMENTS`, `${CLAUDE_SKILL_DIR}`,
-  `argument-hint`, `disable-model-invocation`) are fine to use. Should
-  another harness (Codex, …) ever be needed, generate copies for it from
-  this source rather than restricting the source to a portable subset.
+- Skills are written for Claude Code, in Anthropic's plugin format, and
+  run in pi too. Claude-only features (`` !`cmd` `` injection,
+  `$ARGUMENTS`, `${CLAUDE_SKILL_DIR}`, `argument-hint`,
+  `disable-model-invocation`) are fine to use: pi gets them from the
+  plugin's extension (below), not from copies. Should another harness ever
+  be needed, emulate Claude Code there the same way, or generate copies
+  from this source, rather than restricting the source to a portable
+  subset.
 
 ## What goes where
 
@@ -78,8 +81,9 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   (`user.schema.yml`), holds facts about the machine rather than the
   project, which templates read as `user.*`, such as a command that sets
   the session's title. The renderer also gives templates `frontend`
-  (desktop, cli or other, from `$CLAUDE_CODE_ENTRYPOINT` unless the user
-  config names one), `setup_dir` and `titles`.
+  (desktop, cli, pi or other, from `$CLAUDE_CODE_ENTRYPOINT` or
+  `$PI_CODING_AGENT` unless the user config names one), `setup_dir`,
+  `setup_file(rel)`, `titles` and `models`.
 
 - **Check before committing:** `node tools/check-templates.mjs
   [<skill-config dir>...]` renders every templated skill with the defaults
@@ -135,6 +139,47 @@ written here; what varies between installs is which layer applies.
 - The forge is not a layer: the workflow is written for GitHub and `gh`
   (`project.forge`). Neither are the habit catalogues or a project's
   process, which has the profile, overrides and project rules.
+
+## Pi
+
+Pi runs the same plugin through one extension, `plugins/wf/pi/extension.js`.
+The repo's root `package.json` declares it, with the skills, as a pi
+package. Nothing exists twice:
+
+- **Hooks:** the extension reads `hooks/hooks.json` and runs its commands on
+  pi's events, with the JSON that Claude Code would pass them.
+  - SessionStart runs on `session_start` and `session_compact`, and its
+    text goes into the system prompt.
+  - PreToolUse runs on `tool_call`, where a deny blocks the call.
+  - PostToolUse runs on `tool_result`.
+  - PreCompact runs on `session_before_compact`, and its text joins the
+    summary's instructions.
+
+  A new hook works in pi without a change, as long as its matcher is
+  `Bash`, `Read`, `Edit` or `Write`.
+- **Skills:** when the user types `/skill:<name>` or the model reads a
+  SKILL.md, the extension does what Claude Code does with a skill. It
+  strips the frontmatter, substitutes `${CLAUDE_SKILL_DIR}` and the
+  arguments, and runs the `` !`cmd` `` injections.
+- **Front end:** every command that the extension runs gets
+  `PI_CODING_AGENT=true`, so the renderer picks `frontend` pi. A text that
+  names a Claude Code tool (Workflow, Monitor, `run_in_background`,
+  TaskStop) needs a version for pi. Put a longer text in a partial in both
+  `layers/setup/default/` and `layers/setup/pi/`, and include it with
+  `setup_file("<skill>/<spot>.njk")`. For a phrase, use an inline
+  condition on `frontend == "pi"`. Subagents, workflows and background
+  commands come from the pi packages `@tintinweb/pi-subagents` and
+  `@aliou/pi-processes`.
+- **Models:** a step can name a tier of `models.yml` (light, standard,
+  strong) when it wants a smaller or a larger model than the session's. A
+  template reads the tier as `models.<tier>`. Under Claude Code the tier
+  is Claude Code's alias. Under pi, the extension resolves it to the
+  newest model of the family from the session's provider
+  (`scripts/models.mjs`). A skill never names a model ID.
+- **Checks:** `node --test tests/pi/extension.test.mjs` drives the
+  extension through a stand-in for pi's API; `node tools/check-pi.mjs
+  <pi-ai dir>` checks the root package and the tier patterns against pi's
+  registry. CI runs both.
 
 ## Rules
 

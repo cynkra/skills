@@ -1,0 +1,39 @@
+   Then call the Workflow tool with these `args`, and with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path.
+   This instruction is the user's opt-in to the tool.
+
+   The session stays in its turn until the run ends, and prints a line in the chat each time a subtask finishes.
+   A client such as Zed shows a session as working only while a turn is open, and it never unloads a thread whose turn is open.
+   Zed keeps only so many idle threads loaded, five by default.
+   Beyond that, it unloads the idle thread that changed least recently, and in doing so kills the session's process with the run in it.
+   A workflow does not hold its turn open on its own, and the session hears from it only when it ends.
+
+   1. Tell the user these things:
+      - The session shows as working until the run ends, and prints a line each time a subtask finishes.
+      - A message sent to this session during the run waits in the client's queue until the run ends.
+        "Send now" and the stop button cancel the turn instead.
+        The adapter then stops every background workflow of the session, the run included.
+      - The run takes about parts × readers × 16 minutes, divided by the number of subtasks that run at once.
+        That number is two fewer than the machine's CPUs, and at most 16.
+        A reading subtask took 16 minutes on average in the first run, so nine parts take about 2 h 25 min on four CPUs.
+   2. Run this command in the foreground, with the run's ID from the Workflow tool's result, and with the Bash tool's `timeout` at its maximum of 600000:
+
+      ```sh
+      python3 {{ skill_dir }}/scripts/status.py <run-id> \
+        --args <env>/scratch/args.json --watch <env>/scratch/watch.json --wait 540
+      ```
+
+      The command ends as soon as it has printed a line.
+      With nothing to report, it ends after nine minutes with a line that starts `Waiting:`.
+      Its cursor file, `watch.json`, records what it printed, so no line comes twice.
+   3. Pass each line that starts `Finished:`, `Quiet:` or `Stopped:` on to the user as it is, as a message of its own with nothing added.
+      Do not pass on a line that starts `Waiting:`.
+   4. After a line that starts `Stopped:`, relaunch the run, as below.
+      Otherwise run the command again, until a line starts `Done:`.
+      The workflow's own notice then brings the findings.
+
+   In any other turn that the session takes during the run, as for a message sent with "Send now", first run the command without `--watch`.
+   If it shows a subtask as `stopped`, relaunch the run.
+   Then answer the message, and go back to step 2.
+   To relaunch, call the Workflow tool with `resumeFromRunId` and the `args` from `args.json`, tell the user that the run stopped and goes on, and go back to step 2 with the run's ID.
+   The relaunch takes the results of the subtasks that finished from the journal, so only the others read again.
+   Relaunch the run also when a notice says that it stopped or failed, but do not wait for one: the notice may come late or not at all.

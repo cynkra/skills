@@ -117,7 +117,11 @@ The watchers lie in three ways, each of which has shipped a wrong "it's green" o
   Always wait for a run whose `headSha` matches the PR head before watching anything.
 - **The watcher exits early.** On `merge_group` / `gh-readonly-queue` refs, `gh run watch`'s per-job call 404s and it exits 0 having watched nothing.
 - **The watcher never returns.** A backgrounded watch can be orphaned when its process is torn down.
+{% if frontend == "pi" %}
+  The `process` tool then reports the process as killed, which reads like an exit and is easy to wave through.
+{% else %}
   The harness then delivers a `<task-notification>` with `status: stopped`, which reads like the `completed` ones and is easy to wave through.
+{% endif %}
   Treat it as the trigger to re-read the outcome and arm a fresh watcher, ahead of the report, as the `ci-monitoring` rule describes.
 
 **Use the blocking call `gh` gives you; do not hand-roll a poll loop.**
@@ -128,9 +132,16 @@ gh pr checks "$PR" --watch --fail-fast          # add --required to gate
 
 It blocks until every check finishes and exits non-zero on a failure.
 With `--required` it watches only the contexts that gate the merge; on a merge-queue repo that is exactly the enqueue gate, so it is usually what you want.
+{% if frontend == "pi" %}
+Start it with the `process` tool, with `notify.onKilled` set to `turn`, so that a killed watcher wakes the session as an exit does.
+The command exits on its own, so you hear of it exactly once.
+One wait, one watcher: never add `sleep; gh run view` polls beside it: amid their stream of empty results you skim past a killed one.
+Add a `notify.logMatches` pattern only when you want each check reported as it finishes.
+{% else %}
 Run it with Bash `run_in_background`: it exits on its own, so you get exactly one completion notification.
 One wait, one watcher: never add `sleep; gh run view` polls beside it: amid their stream of empty notifications you skim past a `stopped` one.
 Reach for the `Monitor` tool only when you want each check streamed as its own event, or for a wait that `gh` has no verb for, such as the merge-queue outcome in `/merge`.
+{% endif %}
 
 **Don't start it too early.** In the same instant as the push the checks rollup can still be empty, and `gh` reports "no checks reported" and returns at once.
 When a verdict comes back suspiciously fast, compare `gh pr view "$PR" --json headRefOid` with the run's `headSha` before believing it.
@@ -182,7 +193,7 @@ Never reply with one bulk top-level comment broken into per-comment sections.
 ## Session title
 
 {% set stage = "Fix <repo>#<issue>/<pr>: [3/8] PR open" %}
-{% include setup_dir + "/stage.njk" %}
+{% include setup_file("stage.njk") %}
 
 Then 4 `CI running` once the watcher is armed, and `CI red` when a verdict comes back failing.
 A green verdict on a PR marked ready is 5 `merge?`, waiting on the user's call to merge, and change requests are 5 `changes`.
