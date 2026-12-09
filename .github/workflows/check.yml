@@ -30,6 +30,13 @@ jobs:
         run: tools/validate.sh
       - name: Install the plugins and run their skills and hooks
         run: tools/install-check.sh
+      - name: Run the pi extension's tests
+        run: node --test tests/
+      - name: Check the pi package and the model tiers against pi's registry
+        run: |
+          mkdir -p "$RUNNER_TEMP/pi-ai"
+          (cd "$RUNNER_TEMP/pi-ai" && npm pack --silent @earendil-works/pi-ai@latest | xargs tar xzf)
+          node tools/check-pi.mjs "$RUNNER_TEMP/pi-ai/package"
 
 
   prose:

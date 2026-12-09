@@ -1,0 +1,258 @@
+// The wf plugin in pi. The Claude Code plugin is the source: this extension
+// reads its hooks/hooks.json and runs the same commands on pi's events, with
+// the JSON that Claude Code would pass them, and it treats the plugin's
+// skills as Claude Code does, so that neither the hooks' logic nor the
+// skills exist twice.
+//
+//   Claude Code             pi
+//   SessionStart            session_start (startup, resume, fork, reload as
+//                           startup; new as clear) and session_compact
+//                           (compact); the text goes into the system prompt
+//                           at before_agent_start, where it outlasts compaction
+//   PreToolUse              tool_call: a deny, or exit code 2, blocks the
+//                           call; an ask asks the user, or blocks without a UI
+//   PostToolUse             tool_result: additionalContext is added to the
+//                           tool's result, as is a PreToolUse hook's
+//   PreCompact              session_before_compact: its output joins the
+//                           summary's instructions
+//   skill loading           input (/skill:<name> args) and tool_result (a
+//                           read of a SKILL.md): ${CLAUDE_SKILL_DIR} and the
+//                           arguments are substituted, and each !`command`
+//                           runs and is replaced by its output
+//
+// Every command also gets PI_CODING_AGENT=true, which makes the renderer pick
+// the pi front end, and WF_MODELS, each model tier resolved for the session's
+// provider (see ../models.yml).
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { pluginRoot, resolveTiers } from "../scripts/models.mjs";
+
+const SKILLS_DIR = path.join(pluginRoot, "skills");
+
+function loadHooks() {
+  try { return JSON.parse(fs.readFileSync(path.join(pluginRoot, "hooks", "hooks.json"), "utf8")).hooks || {}; }
+  catch { return {}; }
+}
+
+const abs = (cwd, p) => (p ? path.resolve(cwd, String(p).replace(/^@/, "")) : "");
+
+// Claude Code's name and input for each of pi's built-in tools that a hook
+// can match.
+const TOOLS = {
+  bash: (i) => ({ name: "Bash", input: { command: i.command } }),
+  read: (i, cwd) => ({ name: "Read", input: { file_path: abs(cwd, i.path), offset: i.offset, limit: i.limit } }),
+  edit: (i, cwd) => ({ name: "Edit", input: { file_path: abs(cwd, i.path),
+    edits: (i.edits || []).map((e) => ({ old_string: e.oldText, new_string: e.newText })) } }),
+  write: (i, cwd) => ({ name: "Write", input: { file_path: abs(cwd, i.path), content: i.content } }),
+};
+
+// A matcher is a regular expression on the tool's name, or on the source or
+// trigger of a session event; an empty one or * matches all.
+const matches = (matcher, value) => {
+  if (!matcher || matcher === "*") return true;
+  try { return new RegExp(`^(?:${matcher})$`).test(value); } catch { return false; }
+};
+
+const textOf = (content) => (content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+
+function parseJson(s) {
+  const t = s.trim();
+  if (!t.startsWith("{")) return null;
+  try { return JSON.parse(t); } catch { return null; }
+}
+
+// What a hook's run means, as Claude Code reads it: exit code 2 blocks with
+// stderr as the reason; JSON carries a decision, a reason and context for
+// the model; any other stdout is plain text.
+export function outcome(r) {
+  if (r.code === 2) return { context: [], deny: r.stderr.trim() || "A hook of the wf plugin blocked this call.", ask: null, text: "" };
+  const j = parseJson(r.stdout);
+  if (!j) return { context: [], deny: null, ask: null, text: r.code === 0 ? r.stdout.trim() : "" };
+  const h = j.hookSpecificOutput || {};
+  const decision = h.permissionDecision || (j.decision === "block" ? "deny" : null);
+  const reason = h.permissionDecisionReason || j.reason || "";
+  return {
+    context: h.additionalContext ? [h.additionalContext] : [],
+    deny: decision === "deny" ? reason || "A hook of the wf plugin blocked this call." : null,
+    ask: decision === "ask" ? reason : null,
+    text: "",
+  };
+}
+
+// Claude Code's processing of a skill's text: the frontmatter goes, each
+// !`command` is replaced by its output, and in the rest ${CLAUDE_SKILL_DIR}
+// and the arguments ($ARGUMENTS, $ARGUMENTS[n], $n) are substituted. The
+// output of a command is not scanned again, and the arguments never reach a
+// command. Arguments that no placeholder takes are appended.
+export async function expandSkill(file, args, runCommand) {
+  const dir = path.dirname(file);
+  const body = fs.readFileSync(file, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
+  const argv = [...args.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  let used = false;
+  const substitute = (s) => s.replace(/\$\{CLAUDE_SKILL_DIR\}/g, dir)
+    .replace(/\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS|\$(\d+)/g, (m, i, j) => {
+      used = true;
+      return m === "$ARGUMENTS" ? args : argv[Number(i ?? j)] ?? "";
+    });
+  const out = [];
+  let last = 0;
+  for (const m of body.matchAll(/!`([^`\n]+)`/g)) {
+    out.push(substitute(body.slice(last, m.index)));
+    const cmd = m[1].replace(/\$\{CLAUDE_SKILL_DIR\}/g, dir);
+    const r = await runCommand(cmd, { CLAUDE_SKILL_DIR: dir });
+    out.push(r.code === 0 ? r.stdout.replace(/\n+$/, "") : `(the command failed: ${cmd}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""})`);
+    last = m.index + m[0].length;
+  }
+  out.push(substitute(body.slice(last)));
+  let text = out.join("").trim();
+  if (args && !used) text += `\n\nARGUMENTS: ${args}`;
+  return text;
+}
+
+// The skill's SKILL.md if file is one of the plugin's, else "".
+function ownSkill(file) {
+  if (path.basename(file) !== "SKILL.md") return "";
+  try {
+    const real = fs.realpathSync(file);
+    return path.dirname(path.dirname(real)) === fs.realpathSync(SKILLS_DIR) ? real : "";
+  } catch { return ""; }
+}
+
+export default function wf(pi) {
+  const hooks = loadHooks();
+  const state = { context: "", models: {}, notes: new Map() };
+
+  const commands = (event, value) => (hooks[event] || [])
+    .filter((m) => matches(m.matcher, value))
+    .flatMap((m) => (m.hooks || []).filter((h) => h.type === "command"));
+
+  function run(command, input, ctx, { timeout = 60, env = {} } = {}) {
+    return new Promise((resolve) => {
+      let stdout = "", stderr = "", done = false;
+      const finish = (code) => { if (!done) { done = true; clearTimeout(timer); resolve({ code, stdout, stderr }); } };
+      let child;
+      try {
+        child = spawn("bash", ["-c", command], {
+          cwd: ctx.cwd,
+          env: { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot, CLAUDE_PROJECT_DIR: ctx.cwd,
+            PI_CODING_AGENT: "true", WF_MODELS: JSON.stringify(state.models), ...env },
+        });
+      } catch (e) { resolve({ code: -1, stdout: "", stderr: String(e) }); return; }
+      const timer = setTimeout(() => { child.kill("SIGTERM"); finish(-1); }, timeout * 1000);
+      child.stdout.on("data", (d) => { stdout += d; });
+      child.stderr.on("data", (d) => { stderr += d; });
+      child.on("error", (e) => { stderr += String(e); finish(-1); });
+      child.on("close", (code) => finish(code ?? -1));
+      child.stdin.on("error", () => {});
+      child.stdin.end(input === null ? "" : JSON.stringify(input));
+    });
+  }
+
+  const base = (ctx, event) => ({
+    session_id: ctx.sessionManager.getSessionId(),
+    transcript_path: ctx.sessionManager.getSessionFile?.() ?? "",
+    cwd: ctx.cwd,
+    hook_event_name: event,
+  });
+  const runHook = (h, input, ctx) => run(h.command, input, ctx, { timeout: h.timeout || 60 });
+  const runSkillCommand = (ctx) => (cmd, env) => run(cmd, null, ctx, { env });
+
+  async function resolveModels(ctx) {
+    const provider = ctx.model?.provider;
+    if (!provider) { state.models = {}; return; }
+    const ids = ctx.modelRegistry.getAvailable().filter((m) => m.provider === provider).map((m) => m.id);
+    state.models = await resolveTiers(provider, ids);
+  }
+
+  // Claude Code's SessionStart for source; its output becomes the
+  // system-prompt section that before_agent_start sets on every run.
+  async function sessionStart(source, ctx) {
+    await resolveModels(ctx);
+    const texts = [];
+    for (const h of commands("SessionStart", source)) {
+      const o = outcome(await runHook(h, { ...base(ctx, "SessionStart"), source }, ctx));
+      texts.push(...o.context, ...(o.text ? [o.text] : []));
+    }
+    state.context = texts.join("\n\n---\n\n");
+  }
+
+  // Pi rebuilds the system prompt from the extensions on every start, so a
+  // resumed or forked session needs the rules again, where Claude Code still
+  // has them in the conversation.
+  pi.on("session_start", (event, ctx) => sessionStart(event.reason === "new" ? "clear" : "startup", ctx));
+  pi.on("session_compact", (_event, ctx) => sessionStart("compact", ctx));
+  pi.on("model_select", (_event, ctx) => resolveModels(ctx));
+
+  pi.on("before_agent_start", (event) => {
+    if (state.context) event.systemPromptOptions.sections["wf-plugin"] = state.context;
+  });
+
+  pi.on("input", async (event, ctx) => {
+    const m = event.text.match(/^\/skill:([\w-]+)(?:\s+([\s\S]*))?$/);
+    if (!m) return { action: "continue" };
+    const file = ownSkill(path.join(SKILLS_DIR, m[1], "SKILL.md"));
+    if (!file) return { action: "continue" };
+    const text = await expandSkill(file, (m[2] || "").trim(), runSkillCommand(ctx));
+    return { action: "transform", text: `<skill name="${m[1]}" location="${file}">\nReferences are relative to ${path.dirname(file)}.\n\n${text}\n</skill>` };
+  });
+
+  pi.on("tool_call", async (event, ctx) => {
+    const tool = TOOLS[event.toolName];
+    if (!tool) return;
+    const { name, input } = tool(event.input || {}, ctx.cwd);
+    const notes = [];
+    for (const h of commands("PreToolUse", name)) {
+      const o = outcome(await runHook(h, { ...base(ctx, "PreToolUse"), tool_name: name, tool_input: input, tool_use_id: event.toolCallId }, ctx));
+      notes.push(...o.context);
+      if (o.deny) return { block: true, reason: o.deny };
+      if (o.ask !== null) {
+        const ok = ctx.hasUI && await ctx.ui.confirm("The wf plugin asks before this call", o.ask || `${name}: ${input.command || input.file_path}`);
+        if (!ok) return { block: true, reason: o.ask || "A hook of the wf plugin asks for the user's approval, which this call did not get." };
+      }
+    }
+    if (notes.length) state.notes.set(event.toolCallId, notes);
+  });
+
+  pi.on("tool_result", async (event, ctx) => {
+    const tool = TOOLS[event.toolName];
+    if (!tool) return;
+    const { name, input } = tool(event.input || {}, ctx.cwd);
+    let content = event.content || [];
+    let changed = false;
+    const skill = name === "Read" && !event.isError ? ownSkill(input.file_path) : "";
+    if (skill) { content = [{ type: "text", text: await expandSkill(skill, "", runSkillCommand(ctx)) }]; changed = true; }
+    const notes = state.notes.get(event.toolCallId) || [];
+    state.notes.delete(event.toolCallId);
+    for (const h of commands("PostToolUse", name)) {
+      const o = outcome(await runHook(h, { ...base(ctx, "PostToolUse"), tool_name: name, tool_input: input,
+        tool_response: textOf(event.content), tool_use_id: event.toolCallId }, ctx));
+      notes.push(...o.context, ...(o.deny ? [o.deny] : []));
+    }
+    if (notes.length) { content = [...content, { type: "text", text: notes.join("\n\n") }]; changed = true; }
+    if (changed) return { content };
+  });
+
+  // Pi's summary cannot take instructions from an extension, only be
+  // replaced: with instructions from a PreCompact hook, build it with pi's
+  // own compact() and the instructions added. On any failure pi summarizes
+  // as it would have.
+  pi.on("session_before_compact", async (event, ctx) => {
+    const trigger = event.reason === "manual" ? "manual" : "auto";
+    const texts = [];
+    for (const h of commands("PreCompact", trigger)) {
+      const o = outcome(await runHook(h, { ...base(ctx, "PreCompact"), trigger, custom_instructions: event.customInstructions || "" }, ctx));
+      if (o.text) texts.push(o.text);
+    }
+    if (!texts.length || !ctx.model) return;
+    try {
+      const { compact } = await import("@earendil-works/pi-coding-agent");
+      const auth = await ctx.modelRegistry.getApiKeyAndHeaders(ctx.model);
+      if (!auth.ok) return;
+      const instructions = [event.customInstructions, ...texts].filter(Boolean).join("\n\n");
+      return { compaction: await compact(event.preparation, ctx.model, auth.apiKey, auth.headers, instructions, event.signal, ctx.thinkingLevel) };
+    } catch {
+      return;
+    }
+  });
+}

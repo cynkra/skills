@@ -23,12 +23,19 @@
 //                  $CLAUDE_SKILLS_USER_CONFIG), checked against
 //                  ../user.schema.yml: facts about the machine
 //   frontend       where the session runs: desktop (the Claude desktop app),
-//                  cli (Claude Code in a terminal) or other, from
+//                  cli (Claude Code in a terminal), pi (the pi harness, whose
+//                  extension sets $PI_CODING_AGENT) or other, from
 //                  $CLAUDE_CODE_ENTRYPOINT unless user.frontend names one
 //   setup_dir      the setup layer for that front end, as "setup/desktop",
 //                  or "setup/default" when it has none of its own
+//   setup_file(rel) the front end's partial rel, as "setup/pi/audit/run.njk",
+//                  or setup/default's when the front end has none of its own
 //   titles         whether the session can set its title: in the desktop
 //                  app, or with the user's stage_command
+//   models         the model of each tier in ../models.yml, as
+//                  models.standard: Claude Code's alias (sonnet), or under
+//                  pi the model the extension resolved ($WF_MODELS), "" for
+//                  none; user.models pins a tier
 // and one filter: home, which turns a leading ~ into $HOME for shell code.
 //
 // Templates include partials from ../layers (on the loader's path, after the
@@ -69,6 +76,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Claude Code hands over a skill's injected output in full only up to about
 // 30 KB; above that, the model gets a file path and a preview of about 32
@@ -76,7 +84,7 @@ import path from "node:path";
 // written to a file, and its first lines say so and where to read it.
 const LIMIT = 25 * 1024;
 
-const pluginRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const mode = process.argv[2];
 const rulesPart = ["--rules", "--path-rules", "--path-rules-reset"].includes(mode) ? Number(process.argv[3] || 1) : null;
 const projectRules = rulesPart !== null && process.argv.includes("--project");
@@ -165,12 +173,29 @@ async function loadUser() {
   return fill({ type: "map", keys: schema }, values, `user (${userFile})`) || {};
 }
 const FRONTENDS = { "claude-desktop": "desktop", cli: "cli" };
+function detectFrontend() {
+  if (process.env.PI_CODING_AGENT === "true") return "pi";
+  return FRONTENDS[process.env.CLAUDE_CODE_ENTRYPOINT] || "other";
+}
+// Each tier's model: Claude Code's alias for it, or under pi the one the
+// extension resolved for the session's provider; the user's pin wins.
+async function loadModels() {
+  const { loadTiers, TIERS } = await import("./models.mjs");
+  const tiers = await loadTiers();
+  let resolved = {};
+  try { resolved = JSON.parse(process.env.WF_MODELS || "{}"); } catch { resolved = {}; }
+  const pinned = context.user.models || {};
+  return Object.fromEntries(TIERS.map((t) => [t, pinned[t]
+    || (context.frontend === "pi" ? resolved[t] || "" : (tiers[t] || {}).claude || "")]));
+}
 async function loadSetup() {
   context.user = (await loadUser()) || {};
   const named = context.user.frontend;
-  context.frontend = named && named !== "auto" ? named : FRONTENDS[process.env.CLAUDE_CODE_ENTRYPOINT] || "other";
+  context.frontend = named && named !== "auto" ? named : detectFrontend();
   context.setup_dir = fs.existsSync(path.join(layersDir, "setup", context.frontend)) ? `setup/${context.frontend}` : "setup/default";
+  context.setup_file = (rel) => fs.existsSync(path.join(layersDir, context.setup_dir, rel)) ? `${context.setup_dir}/${rel}` : `setup/default/${rel}`;
   context.titles = context.frontend === "desktop" || Boolean(context.user.stage_command);
+  context.models = await loadModels();
 }
 
 const readIn = (base) => (rel) => {

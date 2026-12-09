@@ -2,11 +2,14 @@
 
 Shared skills, consumed by several projects. See README.md for the layout.
 
-- Skills target Claude Code only, in Anthropic's plugin format. Claude-only
-  features (`` !`cmd` `` injection, `$ARGUMENTS`, `${CLAUDE_SKILL_DIR}`,
-  `argument-hint`, `disable-model-invocation`) are fine to use. Should
-  another harness (Codex, …) ever be needed, generate copies for it from
-  this source rather than restricting the source to a portable subset.
+- Skills are written for Claude Code, in Anthropic's plugin format, and
+  run in pi too. Claude-only features (`` !`cmd` `` injection,
+  `$ARGUMENTS`, `${CLAUDE_SKILL_DIR}`, `argument-hint`,
+  `disable-model-invocation`) are fine to use: pi gets them from the
+  plugin's extension (below), not from copies. Should another harness ever
+  be needed, emulate Claude Code there the same way, or generate copies
+  from this source, rather than restricting the source to a portable
+  subset.
 
 ## What goes where
 
@@ -78,8 +81,9 @@ A skill that varies by project is a Nunjucks template, `template.md.njk`
   (`user.schema.yml`), holds facts about the machine rather than the
   project, which templates read as `user.*`, such as a command that sets
   the session's title. The renderer also gives templates `frontend`
-  (desktop, cli or other, from `$CLAUDE_CODE_ENTRYPOINT` unless the user
-  config names one), `setup_dir` and `titles`.
+  (desktop, cli, pi or other, from `$CLAUDE_CODE_ENTRYPOINT` or
+  `$PI_CODING_AGENT` unless the user config names one), `setup_dir`,
+  `setup_file(rel)`, `titles` and `models`.
 
 - **Check before committing:** `node tools/check-templates.mjs
   [<skill-config dir>...]` renders every templated skill with the defaults
@@ -135,6 +139,39 @@ written here; what varies between installs is which layer applies.
 - The forge is not a layer: the workflow is written for GitHub and `gh`
   (`project.forge`). Neither are the habit catalogues or a project's
   process, which has the profile, overrides and project rules.
+
+## Pi
+
+Pi runs the same plugin through one extension, `plugins/wf/pi/extension.js`,
+which the repo's root `package.json` declares with the skills as a pi
+package. Nothing exists twice:
+
+- **Hooks:** the extension reads `hooks/hooks.json` and runs its commands on
+  pi's events, with the JSON that Claude Code would pass them: SessionStart
+  on `session_start` and `session_compact` (into the system prompt),
+  PreToolUse on `tool_call` (a deny blocks), PostToolUse on `tool_result`,
+  PreCompact on `session_before_compact` (its text joins the summary's
+  instructions). A new hook needs no change for pi, as long as it matches
+  `Bash`, `Read`, `Edit` or `Write`.
+- **Skills:** for `/skill:<name>` and for a read of a SKILL.md, the
+  extension does what Claude Code does with a skill: it strips the
+  frontmatter, substitutes `${CLAUDE_SKILL_DIR}` and the arguments, and
+  runs the `` !`cmd` `` injections.
+- **Front end:** every command it runs gets `PI_CODING_AGENT=true`, so the
+  renderer picks `frontend` pi. A text that names a Claude Code tool
+  (Workflow, Monitor, `run_in_background`, TaskStop) needs pi's version:
+  a partial in `layers/setup/default/` and `layers/setup/pi/`, included
+  with `setup_file("<skill>/<spot>.njk")`, or for a phrase an inline
+  `frontend == "pi"`. Subagents, workflows and background commands come
+  from the pi packages `@tintinweb/pi-subagents` and `@aliou/pi-processes`.
+- **Models:** a step that wants a smaller or a larger model than the
+  session's names a tier of `models.yml` (light, standard, strong), read
+  as `models.<tier>`: Claude Code's alias, or under pi the newest model of
+  the family for the session's provider, which the extension resolves
+  (`scripts/models.mjs`). Never a model ID.
+- **Checks:** `node --test tests/` drives the extension through a stand-in
+  for pi's API; `node tools/check-pi.mjs <pi-ai dir>` checks the root
+  package and the tier patterns against pi's registry. CI runs both.
 
 ## Rules
 

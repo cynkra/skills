@@ -6,11 +6,19 @@
 
 frontend:
   type: enum
-  values: [auto, desktop, cli, other]
+  values: [auto, desktop, cli, pi, other]
   default: auto
-  description: Where sessions run, which picks the setup layer (layers/setup/<frontend>). auto detects it from $CLAUDE_CODE_ENTRYPOINT; desktop is the Claude desktop app, cli Claude Code in a terminal, other anything else, such as an editor that drives Claude Code.
+  description: Where sessions run, which picks the setup layer (layers/setup/<frontend>). auto detects it from $CLAUDE_CODE_ENTRYPOINT, or from $PI_CODING_AGENT for pi; desktop is the Claude desktop app, cli Claude Code in a terminal, pi the pi harness, other anything else, such as an editor that drives Claude Code.
 
 stage_command:
   type: path
   default: ""
   description: A command that sets the session's title on this machine, run with the stage as its one argument, as ~/bin/session-stage. Empty means none; the desktop app's own tool is used there regardless.
+
+models:
+  type: map
+  description: "A model for a tier of models.yml, in place of the one the harness picks, such as `standard: openai/gpt-6.2-sol`. Under Claude Code give one of its aliases or model IDs; under pi, provider/id. An empty tier takes the harness's choice."
+  keys:
+    light: { type: string, default: "", description: The model for small, quick work. }
+    standard: { type: string, default: "", description: "The model for everyday work, such as judging prose." }
+    strong: { type: string, default: "", description: The model for the hardest work. }

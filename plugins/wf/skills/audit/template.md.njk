@@ -118,48 +118,7 @@ With no command, or with an ID that no habit has, print the table and ask.
    The project gives the reading subtasks no notes: leave `notes` out.
 {% endif %}
 {% endblock %}
-   Then call the Workflow tool with these `args`, and with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path.
-   This instruction is the user's opt-in to the tool.
-
-   The script has two subtasks read each part in full for the habit, and one more merge the duplicates across all parts.
-   Each subtask that reads verifies each candidate: it reads the code and every caller, and constructs one input that someone could give it, with the wrong outcome that it gets.
-   A candidate with no such input is not a finding, unless its habit's entry asks for other evidence.
-   The script returns the findings that at least two subtasks report as `agreed`, the findings that only one reports as `once`, and what each subtask read as `coverage`.
-
-   The session stays in its turn until the run ends, and prints a line in the chat each time a subtask finishes.
-   A client such as Zed shows a session as working only while a turn is open, and it never unloads a thread whose turn is open.
-   Zed keeps only so many idle threads loaded, five by default.
-   Beyond that, it unloads the idle thread that changed least recently, and in doing so kills the session's process with the run in it.
-   A workflow does not hold its turn open on its own, and the session hears from it only when it ends.
-
-   1. Tell the user these things:
-      - The session shows as working until the run ends, and prints a line each time a subtask finishes.
-      - A message sent to this session during the run waits in the client's queue until the run ends.
-        "Send now" and the stop button cancel the turn instead, and the cancel stops the run too, because the adapter stops every background workflow of a session that is cancelled.
-      - The run takes about parts × readers × 16 minutes, divided by the number of subtasks that run at once.
-        That number is two fewer than the machine's CPUs, and at most 16.
-        A reading subtask took 16 minutes on average in the first run, so nine parts take about 2 h 25 min on four CPUs.
-   2. Run this command in the foreground, with the run's ID from the Workflow tool's result, and with the Bash tool's `timeout` at its maximum of 600000:
-
-      ```sh
-      python3 {{ skill_dir }}/scripts/status.py <run-id> \
-        --args <env>/scratch/args.json --watch <env>/scratch/watch.json --wait 540
-      ```
-
-      The command ends as soon as it has printed a line, or after nine minutes with nothing to report, with a line that starts `Waiting:`.
-      Its cursor file, `watch.json`, records what it printed, so no line comes twice.
-   3. Pass each line that starts `Finished:`, `Quiet:` or `Stopped:` on to the user as it is, as a message of its own with nothing added.
-      Do not pass on a line that starts `Waiting:`.
-   4. After a line that starts `Stopped:`, relaunch the run, as below.
-      Otherwise run the command again, until a line starts `Done:`.
-      The workflow's own notice then brings the findings.
-
-   In any other turn that the session takes during the run, as for a message sent with "Send now", first run the command without `--watch`.
-   If it shows a subtask as `stopped`, relaunch the run.
-   Then answer the message, and go back to step 2.
-   To relaunch, call the Workflow tool with `resumeFromRunId` and the `args` from `args.json`, tell the user that the run stopped and goes on, and go back to step 2 with the run's ID.
-   The relaunch takes the results of the subtasks that finished from the journal, so only the others read again.
-   A notice that the run stopped or failed calls for a relaunch too, but it may come late or not at all.
+{% include setup_file("audit/run.njk") %}
 6. **Report.**
    Fetch the branch, and diff the base against the tip for the files that the findings cite:
 
@@ -221,7 +180,7 @@ The script writes the diff of the code files to `code.diff`, and prints the path
 If it writes no code file, run no subtask, and tell the caller that the change holds no code.
 Each habit of a change's audit also takes its Applies column as `applies`, so that its subtask judges it only in the code, the tests or the comments that the column names; a habit of the project's own takes the column of its row in the project's index, and `code` if the row has none.
 
-Call the Workflow tool with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path, and these `args`: `mode`, `issue` or `change`; `groups`, as `[{ name, habits: [{ id, applies, entries: [<absolute paths>] }] }]`; `repo`; `tree`, the checkout or the head; `issue`, the number, or `diff`, the absolute path of `code.diff`; `scratch`, an empty directory in the caller's scratch space, for the files a subtask writes; and `notes` as in [Run](#run), if the project gives any.
+Call the {{ "SubagentWorkflow" if frontend == "pi" else "Workflow" }} tool with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path, and these `args`: `mode`, `issue` or `change`; `groups`, as `[{ name, habits: [{ id, applies, entries: [<absolute paths>] }] }]`; `repo`; `tree`, the checkout or the head; `issue`, the number, or `diff`, the absolute path of `code.diff`; `scratch`, an empty directory in the caller's scratch space, for the files a subtask writes; and `notes` as in [Run](#run), if the project gives any.
 This instruction, and the skill that called it, are the user's opt-in to the tool.
 The run takes a minute or a few, and its notice starts a turn of its own: take nothing further of the calling skill's steps before it, and carry on with them once it comes.
 
@@ -290,7 +249,7 @@ The catalogue covers most of what sessions show by now, so most look-backs find 
 ## Session title
 
 {% set stage = "Audit <pkg> <id>: reading" %}
-{% include setup_dir + "/stage.njk" %}
+{% include setup_file("stage.njk") %}
 That is the stage while the subtasks read.
 Then `findings?` once the findings are listed, which waits on the user to pick what to file, and `filed` once the issues are posted.
 {% endif %}

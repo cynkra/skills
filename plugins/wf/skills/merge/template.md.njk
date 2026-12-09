@@ -140,7 +140,7 @@ Never merge it with `gh pr merge --admin` instead, which lands it without the qu
 ## 2a. Queue path
 
 Enqueue, read any refusal, and watch the outcome as [references/queue.md](references/queue.md) describes.
-The watcher is this skill's script, run with the `Monitor` tool (`timeout_ms` up to 3600000, `persistent: true`), with `SINCE` set as the enqueue block there sets it:
+The watcher is this skill's script, {% if frontend == "pi" %}started with the `process` tool, with `notify.onKilled` set to `turn`; the script exits with its one line, which brings the session back{% else %}run with the `Monitor` tool (`timeout_ms` up to 3600000, `persistent: true`){% endif %}, with `SINCE` set as the enqueue block there sets it:
 
 ```sh
 "{{ skill_dir }}/scripts/watch-queue.sh" "$REPO" "$PR" "$SINCE"
@@ -155,7 +155,7 @@ Go on to step 3 only once `gh pr view "$PR" --json state` reads `MERGED`.
 Only a PR into a branch without a merge queue takes this path; it is never a way around a queue that refuses a PR.
 
 The PR's checks must be green first.
-If they are pending, wait with `gh pr checks "$PR" --watch --required --fail-fast` via Bash `run_in_background`; if they failed, stop, then diagnose and fix on the branch.
+If they are pending, wait with `gh pr checks "$PR" --watch --required --fail-fast` {{ "started with the `process` tool" if frontend == "pi" else "via Bash `run_in_background`" }}; if they failed, stop, then diagnose and fix on the branch.
 
 **Never `--admin` past a red required check.** The override exists to bypass review requirements; on a failing check it merges code whose test signal is red.
 A required check that failed on a third-party blip gets re-run (`gh run rerun <id> --failed`) until it is honestly green.
@@ -277,7 +277,7 @@ A no ends the task with the env in place: say so, and do not ask a second time.
 ## Session title
 
 {% set stage = "Fix <repo>#<issue>/<pr>: [6/8] merging" %}
-{% include setup_dir + "/stage.njk" %}
+{% include setup_file("stage.njk") %}
 
 Use `queued` on the queue path, and `ejected` if the queue throws the PR out.
 Then 7 `cleanup` while the worktree comes down, 7 `clean?` while the step 6 question waits on the user, and 8 `done` once step 6 is settled.

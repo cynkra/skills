@@ -65,7 +65,7 @@ The PR's own state aggregates every run; it is the single source of truth.
 (`gh run watch` is unreliable on these refs anyway: its per-job call 404s and it exits 0 early.)
 
 This is the one wait with no `gh` verb, so a poll loop is warranted here.
-Run the skill's `scripts/watch-queue.sh` with the `Monitor` tool, as step 2a of SKILL.md gives the command.
+Run the skill's `scripts/watch-queue.sh` as step 2a of SKILL.md gives the command and the tool.
 It prints one line on every terminal state, since a watcher that echoes only the merge leaves silence and ejection looking alike:
 
 - `merged`, once the PR reads `MERGED`.
@@ -99,7 +99,7 @@ While a queue wait is outstanding, open every turn with the re-read in step 1 an
 Report what the last re-read said and that you armed a watcher this turn.
 
 **One wait, one watcher.** Nothing armed inside a session survives its teardown, and a second watcher for redundancy is no fix: redundant pollers are what buried a death notice before (the `ci-monitoring` rule).
-To replace a watcher you cannot confirm is alive, `TaskStop` its task id first.
+To replace a watcher you cannot confirm is alive, stop it first, as the `ci-monitoring` rule says.
 
 ## Confirm, or diagnose the ejection
 

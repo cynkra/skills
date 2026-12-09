@@ -1,0 +1,17 @@
+{
+  "name": "nbenn-skills",
+  "private": true,
+  "description": "The wf plugin as a pi package: its extension runs the plugin's hooks and renders its skills; the Claude Code plugin lives in plugins/wf",
+  "type": "module",
+  "pi": {
+    "extensions": ["./plugins/wf/pi/extension.js"],
+    "skills": ["./plugins/wf/skills"]
+  },
+  "dependencies": {
+    "nunjucks": "3.2.4",
+    "yaml": "2.8.2"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}

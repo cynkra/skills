@@ -245,7 +245,7 @@ If this session did not create that env, adopting it needs explicit operator app
 ## Session title
 
 {% set stage = "Fix <repo>#<issue>: [1/8] exploring" %}
-{% include setup_dir + "/stage.njk" %}
+{% include setup_file("stage.njk") %}
 
 Stage 1 once the issue is resolved, or `scope?` instead when you have to ask the user something before starting.
 Then 2 `building` while implementing, and 3 `PR open` once `/pr` has run.
