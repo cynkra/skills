@@ -126,7 +126,7 @@ The `contribute` skill takes an accepted habit to this repo as a PR.
 ```
 .claude-plugin/marketplace.json   catalogue of the plugin below
 package.json                      the pi package: the extension and the skills below
-tests/pi/                         the extension's tests, against a stand-in for pi
+tests/pi/                         the extension's tests, against a stand-in and in a real pi session
 plugins/wf/
   .claude-plugin/plugin.json      name, description
   skills/<skill>/SKILL.md         one skill per directory
@@ -151,6 +151,7 @@ node tools/check-templates.mjs
 tools/validate.sh
 tools/install-check.sh
 node --test tests/pi/extension.test.mjs
+node --test tests/pi/session.test.mjs
 node tools/check-pi.mjs
 ```
 

@@ -26,6 +26,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { compact } from "@earendil-works/pi-coding-agent";
 import { pluginRoot, resolveTiers } from "../scripts/models.mjs";
 
 const SKILLS_DIR = path.join(pluginRoot, "skills");
@@ -247,11 +248,9 @@ export default function wf(pi) {
     }
     if (!texts.length || !ctx.model) return;
     try {
-      const { compact } = await import("@earendil-works/pi-coding-agent");
-      const auth = await ctx.modelRegistry.getApiKeyAndHeaders(ctx.model);
-      if (!auth.ok) return;
       const instructions = [event.customInstructions, ...texts].filter(Boolean).join("\n\n");
-      return { compaction: await compact(event.preparation, ctx.model, auth.apiKey, auth.headers, instructions, event.signal, ctx.thinkingLevel) };
+      const stream = (m, c, o) => ctx.modelRegistry.streamSimple(m, c, o);
+      return { compaction: await compact(event.preparation, ctx.model, undefined, undefined, instructions, event.signal, ctx.thinkingLevel, stream) };
     } catch {
       return;
     }
