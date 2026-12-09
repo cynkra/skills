@@ -1,7 +1,7 @@
-// The wf plugin in pi. The Claude Code plugin is the source: this extension
-// reads its hooks/hooks.json and runs the same commands on pi's events, with
-// the JSON that Claude Code would pass them, and it treats the plugin's
-// skills as Claude Code does, so that neither the hooks' logic nor the
+// The wf plugin in pi. The Claude Code plugin is the source. This extension
+// reads the plugin's hooks/hooks.json and runs the same commands on pi's
+// events, with the JSON that Claude Code would pass them. It also treats the
+// plugin's skills as Claude Code does. Neither the hooks' logic nor the
 // skills exist twice.
 //
 //   Claude Code             pi
@@ -20,9 +20,9 @@
 //                           arguments are substituted, and each !`command`
 //                           runs and is replaced by its output
 //
-// Every command also gets PI_CODING_AGENT=true, which makes the renderer pick
-// the pi front end, and WF_MODELS, each model tier resolved for the session's
-// provider (see ../models.yml).
+// Every command also gets two variables. PI_CODING_AGENT=true makes the
+// renderer pick the pi front end. WF_MODELS holds each model tier, resolved
+// for the session's provider (see ../models.yml).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -233,10 +233,10 @@ export default function wf(pi) {
     if (changed) return { content };
   });
 
-  // Pi's summary cannot take instructions from an extension, only be
-  // replaced: with instructions from a PreCompact hook, build it with pi's
-  // own compact() and the instructions added. On any failure pi summarizes
-  // as it would have.
+  // An extension cannot add instructions to pi's summary; it can only
+  // replace the summary. So when a PreCompact hook prints instructions,
+  // build the summary with pi's own compact() and those instructions. If
+  // that fails, pi builds its summary as usual.
   pi.on("session_before_compact", async (event, ctx) => {
     const trigger = event.reason === "manual" ? "manual" : "auto";
     const texts = [];

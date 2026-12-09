@@ -21,7 +21,7 @@ import path from "node:path";
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const settings = process.argv.slice(2).map((d) => path.resolve(d));
 // The variants besides each project's settings: the defaults in each front
-// end (pi's as its extension runs the renderer, with model tiers resolved),
+// end (for pi, with the environment that its extension gives the renderer),
 // and one profile per language layer, with a user config that names a
 // stage command, so that every layer renders at least once.
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "check-templates-"));

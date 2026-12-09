@@ -133,7 +133,8 @@ gh pr checks "$PR" --watch --fail-fast          # add --required to gate
 It blocks until every check finishes and exits non-zero on a failure.
 With `--required` it watches only the contexts that gate the merge; on a merge-queue repo that is exactly the enqueue gate, so it is usually what you want.
 {% if frontend == "pi" %}
-Start it with the `process` tool, with `notify.onKilled` set to `turn`, so that a killed watcher wakes the session as an exit does: it exits on its own, so you hear of it exactly once.
+Start it with the `process` tool, with `notify.onKilled` set to `turn`, so that a killed watcher wakes the session as an exit does.
+The command exits on its own, so you hear of it exactly once.
 One wait, one watcher: never add `sleep; gh run view` polls beside it: amid their stream of empty results you skim past a killed one.
 Add a `notify.logMatches` pattern only when you want each check reported as it finishes.
 {% else %}

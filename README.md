@@ -1,6 +1,7 @@
 # skills
 
-A Claude Code plugin, `wf`, that also runs in pi, for working on code with an agent: a git and GitHub workflow, with what differs by language, release target and front end in layers that config picks, and two catalogues of habits that agents fall into, one for code and one for prose.
+A Claude Code plugin, `wf`, for working on code with an agent: a git and GitHub workflow, with what differs by language, release target and front end in layers that config picks, and two catalogues of habits that agents fall into, one for code and one for prose.
+The plugin also runs in pi.
 
 | Skills | |
 |---|---|
@@ -110,7 +111,7 @@ A session of the Claude desktop app does not pass its sign-in on, and a token th
 Sign the CLI in once with `claude auth login` in a terminal: it keeps that sign-in and renews it as the hook uses it.
 Where that is not possible, `GH_PROSE_CLAUDE` names another command to judge with, one that is signed in.
 Without a sign-in, the text goes through with only the case check, and the agent sees a note that names this fix.
-Under pi, the judge is `pi -p` with pi's own sign-in, and `GH_PROSE_PI` names another command.
+Under pi, the judge is `pi -p` with pi's own sign-in, and `GH_PROSE_PI` names a command to use in its place.
 
 ## The habit catalogues
 

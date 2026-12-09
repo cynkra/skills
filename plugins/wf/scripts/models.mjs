@@ -1,6 +1,6 @@
 // The model tiers of ../models.yml, for the renderer, the pi extension and
-// tools/check-models.mjs, so that each reads the map and matches a family's
-// pattern the same way.
+// tools/check-pi.mjs. All three read the map and match a family's pattern
+// through this module, so they agree.
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
@@ -25,8 +25,8 @@ export async function loadTiers() {
 }
 
 // A version is numbers of one or two digits joined by dots or hyphens, as
-// in 4-5 or 6.2; a date stamp such as 20251001 is not one, so a dated snapshot of a
-// model does not count as a newer version.
+// in 4-5 or 6.2. A date stamp such as 20251001 is not a version, so a dated
+// snapshot of a model does not count as a newer version.
 const VERSION = "(\\d{1,2}(?:[.-]\\d{1,2})*)";
 const patternRe = (pattern) =>
   new RegExp("^" + pattern.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(VERSION) + "$");

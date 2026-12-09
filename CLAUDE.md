@@ -142,33 +142,40 @@ written here; what varies between installs is which layer applies.
 
 ## Pi
 
-Pi runs the same plugin through one extension, `plugins/wf/pi/extension.js`,
-which the repo's root `package.json` declares with the skills as a pi
+Pi runs the same plugin through one extension, `plugins/wf/pi/extension.js`.
+The repo's root `package.json` declares it, with the skills, as a pi
 package. Nothing exists twice:
 
 - **Hooks:** the extension reads `hooks/hooks.json` and runs its commands on
-  pi's events, with the JSON that Claude Code would pass them: SessionStart
-  on `session_start` and `session_compact` (into the system prompt),
-  PreToolUse on `tool_call` (a deny blocks), PostToolUse on `tool_result`,
-  PreCompact on `session_before_compact` (its text joins the summary's
-  instructions). A new hook needs no change for pi, as long as it matches
+  pi's events, with the JSON that Claude Code would pass them.
+  - SessionStart runs on `session_start` and `session_compact`, and its
+    text goes into the system prompt.
+  - PreToolUse runs on `tool_call`, where a deny blocks the call.
+  - PostToolUse runs on `tool_result`.
+  - PreCompact runs on `session_before_compact`, and its text joins the
+    summary's instructions.
+
+  A new hook works in pi without a change, as long as its matcher is
   `Bash`, `Read`, `Edit` or `Write`.
-- **Skills:** for `/skill:<name>` and for a read of a SKILL.md, the
-  extension does what Claude Code does with a skill: it strips the
-  frontmatter, substitutes `${CLAUDE_SKILL_DIR}` and the arguments, and
-  runs the `` !`cmd` `` injections.
-- **Front end:** every command it runs gets `PI_CODING_AGENT=true`, so the
-  renderer picks `frontend` pi. A text that names a Claude Code tool
-  (Workflow, Monitor, `run_in_background`, TaskStop) needs pi's version:
-  a partial in `layers/setup/default/` and `layers/setup/pi/`, included
-  with `setup_file("<skill>/<spot>.njk")`, or for a phrase an inline
-  `frontend == "pi"`. Subagents, workflows and background commands come
-  from the pi packages `@tintinweb/pi-subagents` and `@aliou/pi-processes`.
-- **Models:** a step that wants a smaller or a larger model than the
-  session's names a tier of `models.yml` (light, standard, strong), read
-  as `models.<tier>`: Claude Code's alias, or under pi the newest model of
-  the family for the session's provider, which the extension resolves
-  (`scripts/models.mjs`). Never a model ID.
+- **Skills:** when the user types `/skill:<name>` or the model reads a
+  SKILL.md, the extension does what Claude Code does with a skill. It
+  strips the frontmatter, substitutes `${CLAUDE_SKILL_DIR}` and the
+  arguments, and runs the `` !`cmd` `` injections.
+- **Front end:** every command that the extension runs gets
+  `PI_CODING_AGENT=true`, so the renderer picks `frontend` pi. A text that
+  names a Claude Code tool (Workflow, Monitor, `run_in_background`,
+  TaskStop) needs a version for pi. Put a longer text in a partial in both
+  `layers/setup/default/` and `layers/setup/pi/`, and include it with
+  `setup_file("<skill>/<spot>.njk")`. For a phrase, use an inline
+  condition on `frontend == "pi"`. Subagents, workflows and background
+  commands come from the pi packages `@tintinweb/pi-subagents` and
+  `@aliou/pi-processes`.
+- **Models:** a step can name a tier of `models.yml` (light, standard,
+  strong) when it wants a smaller or a larger model than the session's. A
+  template reads the tier as `models.<tier>`. Under Claude Code the tier
+  is Claude Code's alias. Under pi, the extension resolves it to the
+  newest model of the family from the session's provider
+  (`scripts/models.mjs`). A skill never names a model ID.
 - **Checks:** `node --test tests/pi/extension.test.mjs` drives the
   extension through a stand-in for pi's API; `node tools/check-pi.mjs
   <pi-ai dir>` checks the root package and the tier patterns against pi's

@@ -9,7 +9,7 @@
    - The session takes messages during the run; stopping the run from `/agents` stops its subtasks.
 
    Do not poll the run or wait on it.
-   When its notice says that it stopped or failed, call the SubagentWorkflow tool again with `resumeFromRunId`, the run's ID, and the `args` from `args.json`, and tell the user that the run stopped and goes on.
+   When the run's notice says that the run stopped or failed, call the SubagentWorkflow tool again with `resumeFromRunId`, the run's ID, and the `args` from `args.json`, and tell the user that the run stopped and goes on.
    The relaunch takes the results of the subtasks that finished from the run's journal, so only the others read again.
    The journal belongs to the session.
    If the user restarts pi, a run that was in progress starts again from the beginning.

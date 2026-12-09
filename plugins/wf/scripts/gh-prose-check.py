@@ -199,8 +199,8 @@ If there are none, return an empty list.{ANSWER if PI else ""}
     if judge_cmd:
         cmd = shlex.split(judge_cmd)
     elif PI:
-        # Nothing of the session: no tools, extensions (this hook's included),
-        # skills, context files or saved session.
+        # The judge gets nothing of the session: no tools, no extensions (this
+        # hook's included), no skills, no context files, no saved session.
         cmd = [os.environ.get("GH_PROSE_PI", "pi"), "-p", "--no-tools", "--no-extensions", "--no-skills",
                "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-session",
                *(["--model", MODEL] if MODEL else []), "Judge the text above as it asks."]

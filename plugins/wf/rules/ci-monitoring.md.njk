@@ -8,8 +8,8 @@ watcher that died between sessions.
 
 {% if frontend == "pi" %}
 A watcher started with the `process` tool dies with the pi session that
-started it, and a resumed session hears of it at most as a process that
-`process list` shows as killed, or not at all. Such a killed watcher{% else %}
+started it. A resumed session learns of it only if `process list` shows
+the watcher as killed, and maybe not at all. That entry{% else %}
 An orphaned watcher does **not** die silently: the harness delivers a
 `<task-notification>` carrying `status: stopped` and "No completion
 record was found for this background shell command from the previous
