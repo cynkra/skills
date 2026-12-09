@@ -1,5 +1,5 @@
-# Model tiers. A skill that wants a smaller or a larger model than the
-# session's names a tier, and each harness turns the tier into a model:
+# Model tiers. A skill can name a tier when it wants a smaller or a larger
+# model than the session's. Each harness turns the tier into a model:
 #   claude      Claude Code's alias for the tier, which follows Anthropic's
 #               newest model of that family
 #   <provider>  for pi, a pattern of the family's model IDs in pi's registry,

@@ -118,6 +118,14 @@ With no command, or with an ID that no habit has, print the table and ask.
    The project gives the reading subtasks no notes: leave `notes` out.
 {% endif %}
 {% endblock %}
+   The script starts two subtasks that read each part in full for the habit.
+   It starts one more subtask that merges the duplicates across all parts.
+   Each subtask that reads verifies each candidate.
+   It reads the code and every caller.
+   Then it constructs one input that someone could give the code, and states the wrong outcome that the input produces.
+   A candidate with no such input is not a finding, unless its habit's entry asks for other evidence.
+   The script returns the findings that at least two subtasks report as `agreed`, the findings that only one reports as `once`, and what each subtask read as `coverage`.
+
 {% include setup_file("audit/run.njk") %}
 6. **Report.**
    Fetch the branch, and diff the base against the tip for the files that the findings cite:

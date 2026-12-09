@@ -1,11 +1,6 @@
    Then call the Workflow tool with these `args`, and with `{{ skill_dir }}/scripts/run.js` as `scriptPath`, as an absolute path.
    This instruction is the user's opt-in to the tool.
 
-   The script has two subtasks read each part in full for the habit, and one more merge the duplicates across all parts.
-   Each subtask that reads verifies each candidate: it reads the code and every caller, and constructs one input that someone could give it, with the wrong outcome that it gets.
-   A candidate with no such input is not a finding, unless its habit's entry asks for other evidence.
-   The script returns the findings that at least two subtasks report as `agreed`, the findings that only one reports as `once`, and what each subtask read as `coverage`.
-
    The session stays in its turn until the run ends, and prints a line in the chat each time a subtask finishes.
    A client such as Zed shows a session as working only while a turn is open, and it never unloads a thread whose turn is open.
    Zed keeps only so many idle threads loaded, five by default.
