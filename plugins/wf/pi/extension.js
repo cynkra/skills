@@ -178,8 +178,8 @@ export default function wf(pi) {
   }
 
   // Pi rebuilds the system prompt from the extensions on every start, so a
-  // resumed or forked session needs the rules again, where Claude Code still
-  // has them in the conversation.
+  // resumed or forked session needs the rules again. Claude Code still has
+  // them in the conversation.
   pi.on("session_start", (event, ctx) => sessionStart(event.reason === "new" ? "clear" : "startup", ctx));
   pi.on("session_compact", (_event, ctx) => sessionStart("compact", ctx));
   pi.on("model_select", (_event, ctx) => resolveModels(ctx));

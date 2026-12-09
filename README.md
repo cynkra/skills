@@ -32,7 +32,7 @@ pi install npm:@aliou/pi-processes
 
 The two other packages give pi the subagents, the workflow runs and the background commands that the skills use.
 Skills load as `/skill:commit`.
-Where a step wants a smaller or a larger model, it names a tier of [`models.yml`](plugins/wf/models.yml), and the extension takes the newest model of that family from the session's provider: Anthropic, OpenAI or Google.
+When a step wants a smaller or a larger model, it names a tier of [`models.yml`](plugins/wf/models.yml), and the extension takes the newest model of that family from the session's provider: Anthropic, OpenAI or Google.
 
 ## Configuring them for a project
 
