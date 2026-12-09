@@ -31,7 +31,7 @@ jobs:
       - name: Install the plugins and run their skills and hooks
         run: tools/install-check.sh
       - name: Run the pi extension's tests
-        run: node --test tests/
+        run: node --test tests/pi/extension.test.mjs
       - name: Check the pi package and the model tiers against pi's registry
         run: |
           mkdir -p "$RUNNER_TEMP/pi-ai"

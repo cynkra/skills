@@ -1,7 +1,8 @@
 // The wf plugin's pi extension, driven through a stand-in for pi's API: the
 // handlers it registers are called as pi would call them, and the hooks run
-// for real from hooks.json. Run with `node --test tests/`; it needs the
-// renderer's packages (npm ci in plugins/wf).
+// for real from hooks.json. Run with
+// `node --test tests/pi/extension.test.mjs`; it needs the renderer's
+// packages (npm ci in plugins/wf).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

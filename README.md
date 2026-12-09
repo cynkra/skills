@@ -149,7 +149,7 @@ CI runs these on every PR and every push to main; run them locally before pushin
 node tools/check-templates.mjs
 tools/validate.sh
 tools/install-check.sh
-node --test tests/
+node --test tests/pi/extension.test.mjs
 node tools/check-pi.mjs
 ```
 

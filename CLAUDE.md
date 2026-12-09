@@ -169,9 +169,10 @@ package. Nothing exists twice:
   as `models.<tier>`: Claude Code's alias, or under pi the newest model of
   the family for the session's provider, which the extension resolves
   (`scripts/models.mjs`). Never a model ID.
-- **Checks:** `node --test tests/` drives the extension through a stand-in
-  for pi's API; `node tools/check-pi.mjs <pi-ai dir>` checks the root
-  package and the tier patterns against pi's registry. CI runs both.
+- **Checks:** `node --test tests/pi/extension.test.mjs` drives the
+  extension through a stand-in for pi's API; `node tools/check-pi.mjs
+  <pi-ai dir>` checks the root package and the tier patterns against pi's
+  registry. CI runs both.
 
 ## Rules
 
