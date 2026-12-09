@@ -8,7 +8,7 @@
 //   SessionStart            session_start (startup, resume, fork, reload as
 //                           startup; new as clear) and session_compact
 //                           (compact); the text goes into the system prompt
-//                           at before_agent_start, where it outlasts compaction
+//                           at before_agent_start, so it outlasts compaction
 //   PreToolUse              tool_call: a deny, or exit code 2, blocks the
 //                           call; an ask asks the user, or blocks without a UI
 //   PostToolUse             tool_result: additionalContext is added to the
@@ -80,9 +80,10 @@ export function outcome(r) {
   };
 }
 
-// Claude Code's processing of a skill's text: the frontmatter goes, each
-// !`command` is replaced by its output, and in the rest ${CLAUDE_SKILL_DIR}
-// and the arguments ($ARGUMENTS, $ARGUMENTS[n], $n) are substituted. The
+// Processes a skill's text as Claude Code does. It drops the frontmatter and
+// replaces each !`command` with the command's output. In the rest, it
+// substitutes ${CLAUDE_SKILL_DIR} and the arguments ($ARGUMENTS,
+// $ARGUMENTS[n], $n). The
 // output of a command is not scanned again, and the arguments never reach a
 // command. Arguments that no placeholder takes are appended.
 export async function expandSkill(file, args, runCommand) {
@@ -165,8 +166,8 @@ export default function wf(pi) {
     state.models = await resolveTiers(provider, ids);
   }
 
-  // Claude Code's SessionStart for source; its output becomes the
-  // system-prompt section that before_agent_start sets on every run.
+  // Runs Claude Code's SessionStart hooks for source. Their output becomes
+  // the system-prompt section that before_agent_start sets on every run.
   async function sessionStart(source, ctx) {
     await resolveModels(ctx);
     const texts = [];

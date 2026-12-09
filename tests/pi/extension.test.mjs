@@ -1,6 +1,6 @@
-// The wf plugin's pi extension, driven through a stand-in for pi's API: the
-// handlers it registers are called as pi would call them, and the hooks run
-// for real from hooks.json. Run with
+// Tests of the wf plugin's pi extension, through a stand-in for pi's API.
+// The tests call the extension's handlers as pi would call them, and the
+// hooks run for real from hooks.json. Run with
 // `node --test tests/pi/extension.test.mjs`; it needs the renderer's
 // packages (npm ci in plugins/wf).
 import { test } from "node:test";
@@ -67,7 +67,7 @@ test("a guard blocks a force push, and lets an ordinary command pass", async () 
   assert.equal(passed?.block, undefined);
 });
 
-test("a guard that asks blocks where there is no UI to ask in", async () => {
+test("a guard that asks blocks the call when there is no UI to ask in", async () => {
   const { emit } = fakePi();
   const r = await emit("tool_call", { toolName: "bash", toolCallId: "3", input: { command: "git push --force-with-lease origin x" } });
   assert.equal(r?.block, true);

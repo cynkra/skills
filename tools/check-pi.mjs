@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Checks of the plugin as a pi package:
-// - The root package.json, which pi installs, pins the renderer's packages
-//   as plugins/wf/package.json does, so both harnesses render alike;
+// - The root package.json, the file that pi installs from, pins the
+//   renderer's packages as plugins/wf/package.json does. Both harnesses
+//   then render alike.
 // - With a path to an unpacked @earendil-works/pi-ai, every pattern of
-//   plugins/wf/models.yml matches a model of that registry, so that a
-//   renamed family shows up as a failure.
+//   plugins/wf/models.yml matches a model of that registry. A renamed
+//   family then shows up as a failure.
 //
 // Usage: node tools/check-pi.mjs [<pi-ai package dir>]
 import fs from "node:fs";

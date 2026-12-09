@@ -23,12 +23,12 @@ the check must never be what keeps a post from GitHub.
 
 GH_PROSE_CLAUDE names the claude command to judge with (default: claude),
 GH_PROSE_MODEL the model (default: the standard tier of models.yml,
-sonnet). Under pi, which the plugin's extension marks with
-PI_CODING_AGENT=true, the judge is `pi -p` instead (GH_PROSE_PI names the
-command), with the standard tier that the extension resolved for the
-session's provider, or pi's default model if none. GH_PROSE_JUDGE names a
-whole command to run instead, for tests; it gets the prompt on stdin and
-prints the JSON verdict.
+sonnet). The plugin's extension marks a pi session with
+PI_CODING_AGENT=true. Under pi, the judge is `pi -p` instead, and
+GH_PROSE_PI names the command. It uses the standard tier that the extension
+resolved for the session's provider, or pi's default model if there is
+none. GH_PROSE_JUDGE names a whole command to run instead, for tests; it
+gets the prompt on stdin and prints the JSON verdict.
 
 Run by hand as `gh-prose-check.py --diff <repo> <base> [<message file>]`,
 it checks a change to a repo instead. It reads the lines that the working
@@ -58,8 +58,9 @@ PI = os.environ.get("PI_CODING_AGENT") == "true"
 
 
 def standard_model():
-    """The standard tier's model: Claude Code's alias for it, or under pi the
-    one that the extension resolved (WF_MODELS), "" for none."""
+    """The standard tier's model. Under Claude Code it is Claude Code's
+    alias; under pi it is the model that the extension resolved (WF_MODELS),
+    or "" if there is none."""
     if not PI:
         return "sonnet"
     try:
@@ -214,7 +215,7 @@ If there are none, return an empty list.{ANSWER if PI else ""}
         with tempfile.TemporaryDirectory() as empty:
             r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=150, cwd=empty)
         if PI and not judge_cmd:
-            # Pi prints the model's answer as text: the JSON object in it.
+            # Pi prints the model's answer as text, with the JSON object in it.
             if r.returncode != 0:
                 return [], f"pi failed: {(r.stderr.strip() or 'no reason given')[:300]}"
             out = r.stdout

@@ -33,9 +33,10 @@
 //   titles         whether the session can set its title: in the desktop
 //                  app, or with the user's stage_command
 //   models         the model of each tier in ../models.yml, as
-//                  models.standard: Claude Code's alias (sonnet), or under
-//                  pi the model the extension resolved ($WF_MODELS), "" for
-//                  none; user.models pins a tier
+//                  models.standard. Under Claude Code it is Claude Code's
+//                  alias (sonnet). Under pi it is the model that the
+//                  extension resolved ($WF_MODELS), or "" if there is none.
+//                  The user's user.models pins a tier.
 // and one filter: home, which turns a leading ~ into $HOME for shell code.
 //
 // Templates include partials from ../layers (on the loader's path, after the
@@ -177,8 +178,9 @@ function detectFrontend() {
   if (process.env.PI_CODING_AGENT === "true") return "pi";
   return FRONTENDS[process.env.CLAUDE_CODE_ENTRYPOINT] || "other";
 }
-// Each tier's model: Claude Code's alias for it, or under pi the one the
-// extension resolved for the session's provider; the user's pin wins.
+// Each tier's model. Under Claude Code it is Claude Code's alias; under pi
+// it is the model that the extension resolved for the session's provider.
+// A pin in the user's config wins over both.
 async function loadModels() {
   const { loadTiers, TIERS } = await import("./models.mjs");
   const tiers = await loadTiers();
