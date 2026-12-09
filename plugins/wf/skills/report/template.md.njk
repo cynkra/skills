@@ -61,12 +61,14 @@ To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/
 {% else %}
    The issue carries no labels by default.
 {% endif %}
-   In one of the user's own repos, add `--label filed-by-agent` to the command.
-   The user can then find and close the issues that do not hold up, and so can anyone who triages issues.
+   If you decided on your own to file the issue in one of the user's own repos, add `--label filed-by-agent` to the command.
+   Do not add the label to an issue that the user asked for.
+   The user can then find the issues that nobody asked for and close the ones that do not hold up.
+   Anyone who triages issues can do the same.
    Create the label in the repo first if it is missing:
 
    ```sh
-   gh label create filed-by-agent --repo <owner>/<repo> --description "Filed by an agent, not reviewed first" 2>/dev/null || true
+   gh label create filed-by-agent --repo <owner>/<repo> --description "Filed by an agent on its own" 2>/dev/null || true
    ```
 
    In one of the user's own repos, end the body with a line that names the issue or PR you were working on at the time.
