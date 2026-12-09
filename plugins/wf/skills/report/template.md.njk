@@ -25,7 +25,7 @@ To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/
      Show the body rendered, as it will read on GitHub, set off by horizontal rules and never inside a fenced code block, and link the draft file.
      {% include setup_file("link.njk") %}
      Do not serve the draft over a web server.
-   - **One of the user's own repos:** draft the issue and post it.
+   - **One of the user's own repos:** draft the issue, then go on to steps 6 and 7 without waiting for the user.
      Follow this rule whether the user asked for the issue or you decided on your own that the finding was worth filing.
      Do not ask whether to file.
      Filing is cheap, and the user can close an issue that does not hold up.
@@ -61,7 +61,7 @@ To fix an issue end-to-end use `/fix`; to open a PR on the current branch use `/
 {% else %}
    The issue carries no labels by default.
 {% endif %}
-   In one of the user's own repos, add the label `filed-by-agent` to the issue.
+   In one of the user's own repos, add `--label filed-by-agent` to the command.
    The user can then find and close the issues that do not hold up, and so can anyone who triages issues.
    Create the label in the repo first if it is missing:
 
