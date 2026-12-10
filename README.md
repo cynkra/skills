@@ -156,6 +156,8 @@ node tools/check-pi.mjs
 
 The script `tools/validate.sh` runs `claude plugin validate` on the marketplace and the plugin and fails on any warning but the missing version, which the plugins leave out on purpose.
 In the merge queue, each PR also gets a prose check of the lines it adds and of its commit messages (the `prose` job in `.github/workflows/check.yml`).
+A second merge-queue job, `pi-skills`, runs `tools/check-pi-skills.mjs`.
+The script installs the package in pi and runs `/skill:commit` and `/skill:audit` with the `standard` model of each configured provider.
 
 ## License
 
